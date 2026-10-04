@@ -24,6 +24,10 @@ function banditSeverity(level: string, testId: string): Finding["severity"] {
   return "low";
 }
 
+function isAppFile(filename: string): boolean {
+  return !relative(demoAppDir, filename).startsWith("demo-weakness.py");
+}
+
 async function runBandit(): Promise<Finding[]> {
   try {
     const { stdout } = await run(
@@ -32,7 +36,7 @@ async function runBandit(): Promise<Finding[]> {
       { cwd: demoAppDir + "/..", maxBuffer: 16 * 1024 * 1024 }
     );
     const parsed = JSON.parse(stdout) as { results?: BanditResult[] };
-    return (parsed.results ?? []).map((result) => ({
+    return (parsed.results ?? []).filter((r) => isAppFile(r.filename)).map((result) => ({
       id: `bandit-${result.test_id}-${relative(demoAppDir, result.filename)}-${result.line_number}`,
       severity: banditSeverity(result.issue_severity, result.test_id),
       title: result.issue_text,
@@ -47,7 +51,7 @@ async function runBandit(): Promise<Finding[]> {
     if (stdout) {
       try {
         const parsed = JSON.parse(stdout) as { results?: BanditResult[] };
-        return (parsed.results ?? []).map((result) => ({
+        return (parsed.results ?? []).filter((r) => isAppFile(r.filename)).map((result) => ({
           id: `bandit-${result.test_id}-${relative(demoAppDir, result.filename)}-${result.line_number}`,
           severity: banditSeverity(result.issue_severity, result.test_id),
           title: result.issue_text,
