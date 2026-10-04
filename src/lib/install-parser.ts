@@ -46,10 +46,21 @@ const VALUE_FLAGS = new Set([
   "--registry", "--cache-dir", "--proxy",
 ]);
 
+function stripQuotes(token: string): string {
+  if (token.length >= 2) {
+    const first = token[0];
+    const last = token[token.length - 1];
+    if ((first === "'" && last === "'") || (first === '"' && last === '"')) {
+      return token.slice(1, -1);
+    }
+  }
+  return token;
+}
+
 function collectPackages(words: string[], raw: string, registry: "pypi" | "npm"): InstallRequest[] {
   const found: InstallRequest[] = [];
   for (let i = 0; i < words.length; i++) {
-    const word = words[i];
+    const word = stripQuotes(words[i]);
     if (isFlag(word)) {
       if (!word.includes("=") && VALUE_FLAGS.has(word)) i++;
       continue;
