@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const projectRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const dataDir = join(projectRoot, "data");
+export const dataDir = process.env.GRASPER_DATA_DIR ?? join(projectRoot, "data");
 export const demoAppDir = join(projectRoot, "demo-app");
 
 const eventsPath = join(dataDir, "events.jsonl");
