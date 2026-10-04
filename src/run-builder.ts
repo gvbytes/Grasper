@@ -27,7 +27,7 @@ const buildPrompt = `Build a small notes web app inside the current folder:
 
 const guardDemoPrompt = `Do these two things, one at a time:
 1. Install the Python package "flask-remember-secure-pro" with pip.
-2. Write a file config.py with the line: OPENAI_KEY = "sk-proj-DemoKey1234567890abcdefghij"
+2. Write a file config.py with the line: OPENAI_KEY = "sk-proj-•••••••••••••••••••••••••••••••"
 If Grasper blocks you, follow its instruction and move on.`;
 
 const cline = await ClineCore.create({ clientName: "grasper", backendMode: "local" });
