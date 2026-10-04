@@ -8,7 +8,8 @@ export type RegistryCheck = {
   suggestion?: string;
 };
 
-const TIMEOUT_MS = 2500;
+const TIMEOUT_MS = 6000;
+const METADATA_TIMEOUT_MS = 3000;
 
 const POPULAR_PYPI = [
   "flask", "django", "fastapi", "requests", "numpy", "pandas", "scipy", "sqlalchemy",
@@ -55,9 +56,9 @@ export function findSuggestion(name: string, popular: string[]): string | undefi
   return best;
 }
 
-async function fetchJson(url: string, abbreviated = false): Promise<{ ok: boolean; status: number; body?: unknown }> {
+async function fetchOnce(url: string, timeoutMs: number, abbreviated = false): Promise<{ ok: boolean; status: number; body?: unknown }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const headers = abbreviated ? { accept: "application/vnd.npm.install-v1+json" } : undefined;
     const response = await fetch(url, { signal: controller.signal, headers });
@@ -66,6 +67,16 @@ async function fetchJson(url: string, abbreviated = false): Promise<{ ok: boolea
     return { ok: true, status: response.status, body: await response.json() };
   } finally {
     clearTimeout(timer);
+  }
+}
+
+async function fetchJson(url: string, abbreviated = false, timeoutMs = TIMEOUT_MS): Promise<{ ok: boolean; status: number; body?: unknown }> {
+  try {
+    return await fetchOnce(url, timeoutMs, abbreviated);
+  } catch (error) {
+    const aborted = error instanceof Error && error.name === "AbortError";
+    if (!aborted) throw error;
+    return fetchOnce(url, timeoutMs, abbreviated);
   }
 }
 
@@ -102,15 +113,23 @@ async function checkNpm(name: string): Promise<RegistryCheck> {
   const suggestion = findSuggestion(name, POPULAR_NPM);
   try {
     const encoded = name.startsWith("@") ? name.replace("/", "%2F") : name;
-    const result = await fetchJson(`https://registry.npmjs.org/${encoded}`, true);
-    if (result.status === 404) return { status: "missing", suggestion };
-    if (!result.ok) return { status: "unknown", suggestion };
-    const body = result.body as { time?: Record<string, string> };
-    const time = body.time ?? {};
-    const created = time.created;
-    const releaseCount = Math.max(0, Object.keys(time).length - 2);
-    const ageDays = created ? daysSince(created) : undefined;
-    return { status: "exists", ageDays, releaseCount, suggestion };
+    const latest = await fetchJson(`https://registry.npmjs.org/${encoded}/latest`);
+    if (latest.status === 404) return { status: "missing", suggestion };
+    if (!latest.ok) return { status: "unknown", suggestion };
+
+    try {
+      const full = await fetchJson(`https://registry.npmjs.org/${encoded}`, true, METADATA_TIMEOUT_MS);
+      if (full.ok) {
+        const body = full.body as { time?: Record<string, string> };
+        const time = body.time ?? {};
+        const created = time.created;
+        const releaseCount = Math.max(0, Object.keys(time).length - 2);
+        const ageDays = created ? daysSince(created) : undefined;
+        return { status: "exists", ageDays, releaseCount, suggestion };
+      }
+    } catch {
+    }
+    return { status: "exists", suggestion };
   } catch {
     return { status: "unknown", suggestion };
   }
