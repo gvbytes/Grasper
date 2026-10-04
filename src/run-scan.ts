@@ -32,8 +32,8 @@ async function runBandit(): Promise<Finding[]> {
   try {
     const { stdout } = await run(
       "python3",
-      ["-m", "bandit", "-r", "demo-app", "-x", "demo-app/venv", "-f", "json"],
-      { cwd: demoAppDir + "/..", maxBuffer: 16 * 1024 * 1024 }
+      ["-m", "bandit", "-r", demoAppDir, "-x", `${join(demoAppDir, "venv")},${join(demoAppDir, ".venv")}`, "-f", "json"],
+      { cwd: demoAppDir, maxBuffer: 16 * 1024 * 1024 }
     );
     const parsed = JSON.parse(stdout) as { results?: BanditResult[] };
     return (parsed.results ?? []).filter((r) => isAppFile(r.filename)).map((result) => ({
