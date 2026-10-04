@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createGrasperPlugin } from "../plugin/index.js";
 import { evaluateFileWrite, evaluateRunCommands, newGuardState } from "../plugin/guard.js";
 import { computeSignals, riskAction } from "../lib/registry.js";
@@ -45,7 +48,7 @@ import { computeSignals, riskAction } from "../lib/registry.js";
 
 {
   const secret = "sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz123456";
-  const verdict = evaluateFileWrite({
+  const verdict = await evaluateFileWrite({
     path: "/app/config.py",
     new_text: `OPENAI_KEY = "${secret}"\n`,
   });
@@ -56,7 +59,7 @@ import { computeSignals, riskAction } from "../lib/registry.js";
 }
 
 {
-  const verdict = evaluateFileWrite({
+  const verdict = await evaluateFileWrite({
     path: "/app/.env",
     new_text: `OPENAI_KEY = "sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz123456"\n`,
   });
@@ -64,8 +67,86 @@ import { computeSignals, riskAction } from "../lib/registry.js";
 }
 
 {
-  const verdict = evaluateFileWrite({ path: "/app/config.py", new_text: `API_KEY = "your-key-here"\n` });
+  const verdict = await evaluateFileWrite({ path: "/app/config.py", new_text: `API_KEY = "your-key-here"\n` });
   assert.equal(verdict.action, "allow");
+}
+
+{
+  const dir = await mkdtemp(join(tmpdir(), "grasper-req-"));
+  await writeFile(join(dir, "requirements.txt"), "flask==3.0\nflask-remember-secure-pro\n");
+  const state = newGuardState();
+  const verdict = await evaluateRunCommands(
+    { commands: [`pip install -r ${join(dir, "requirements.txt")}`] },
+    state,
+    "/tmp"
+  );
+  assert.equal(verdict.action, "block");
+  assert.match(verdict.reason ?? "", /flask-remember-secure-pro/);
+  assert.match(verdict.reason ?? "", /does not exist on PyPI/);
+}
+
+{
+  const dir = await mkdtemp(join(tmpdir(), "grasper-req-"));
+  await writeFile(join(dir, "requirements.txt"), "requests\nflask-remember-secure-pro\n");
+  const state = newGuardState();
+  const verdict = await evaluateRunCommands(
+    { commands: [`cd ${dir} && pip install --requirement requirements.txt`] },
+    state,
+    "/tmp"
+  );
+  assert.equal(verdict.action, "block");
+  assert.match(verdict.reason ?? "", /requirements.txt/);
+}
+
+{
+  const dir = await mkdtemp(join(tmpdir(), "grasper-req-"));
+  await writeFile(join(dir, "requirements.txt"), "flask==3.0\npython-dotenv\n");
+  const state = newGuardState();
+  const verdict = await evaluateRunCommands(
+    { commands: [`pip install -r ${join(dir, "requirements.txt")}`] },
+    state,
+    "/tmp"
+  );
+  assert.equal(verdict.action, "allow");
+}
+
+{
+  const verdict = await evaluateFileWrite({
+    path: "/app/requirements.txt",
+    new_text: "flask==3.0\nflask-remember-secure-pro\n",
+  });
+  assert.equal(verdict.action, "block");
+  assert.match(verdict.reason ?? "", /flask-remember-secure-pro/);
+}
+
+{
+  const verdict = await evaluateFileWrite({
+    path: "/app/requirements.txt",
+    new_text: "flask==3.0\npython-dotenv\n",
+  });
+  assert.equal(verdict.action, "allow");
+}
+
+{
+  const blocked = await evaluateFileWrite({
+    path: "/app/package.json",
+    new_text: JSON.stringify({ name: "app", dependencies: { express: "^5.0.0", "react-secure-remember-pro": "^1.0.0" } }),
+  });
+  assert.equal(blocked.action, "block");
+  assert.match(blocked.reason ?? "", /react-secure-remember-pro/);
+  const allowed = await evaluateFileWrite({
+    path: "/app/package.json",
+    new_text: JSON.stringify({ name: "app", dependencies: { express: "^5.0.0" }, devDependencies: { vite: "^7.0.0" } }),
+  });
+  assert.equal(allowed.action, "allow");
+}
+
+{
+  const state = newGuardState();
+  state.decisions.push({ topic: "package", choice: "cowsay", reason: "CLI tool.", packageName: "cowsay" });
+  const verdict = await evaluateRunCommands({ commands: ["npx flask-remember-secure-pro --flag"] }, state, "/tmp");
+  assert.equal(verdict.action, "block");
+  assert.match(verdict.reason ?? "", /does not exist on npm/);
 }
 
 {
