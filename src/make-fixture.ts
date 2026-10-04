@@ -1,5 +1,5 @@
 import { writeJson } from "./lib/store.js";
-import type { Lesson } from "./lib/teacher.js";
+import type { Lesson } from "./lib/lessons.js";
 
 const lessons: Lesson[] = [
   {

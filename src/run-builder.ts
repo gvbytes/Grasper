@@ -1,6 +1,6 @@
 import { ClineCore } from "@cline/sdk";
 import { appendEvent, demoAppDir } from "./lib/store.js";
-import { createGrasperPlugin } from "./plugin/index.js";
+import { createGrasperPlugin } from "./adapters/cline/builder-plugin.js";
 
 const BUILDER_MODEL = process.env.BUILDER_MODEL ?? "cline-pass/kimi-k3";
 const guardDemo = process.argv.includes("--guard-demo");

@@ -23,9 +23,15 @@ export type PackageMeta = {
 
 const TIMEOUT_MS = 6000;
 const METADATA_TIMEOUT_MS = 3000;
+const APP_TIMEOUT_MS = 1500;
 const NEW_PACKAGE_DAYS = 30;
 const FEW_RELEASES = 2;
 const LOW_WEEKLY_DOWNLOADS = 1000;
+
+let appMode = false;
+export function enableAppMode(): void {
+  appMode = true;
+}
 
 export function computeSignals(meta: PackageMeta): string[] {
   const signals: string[] = [];
@@ -115,13 +121,37 @@ async function fetchOnce(url: string, timeoutMs: number, abbreviated = false): P
   }
 }
 
-async function fetchJson(url: string, abbreviated = false, timeoutMs = TIMEOUT_MS): Promise<{ ok: boolean; status: number; body?: unknown }> {
+async function fetchJson(url: string, abbreviated = false, timeoutMs?: number): Promise<{ ok: boolean; status: number; body?: unknown }> {
+  const effective = appMode ? APP_TIMEOUT_MS : (timeoutMs ?? TIMEOUT_MS);
   try {
-    return await fetchOnce(url, timeoutMs, abbreviated);
+    return await fetchOnce(url, effective, abbreviated);
   } catch (error) {
+    if (appMode) throw error;
     const aborted = error instanceof Error && error.name === "AbortError";
     if (!aborted) throw error;
-    return fetchOnce(url, timeoutMs, abbreviated);
+    return fetchOnce(url, effective, abbreviated);
+  }
+}
+
+async function fetchStatus(url: string, timeoutMs: number): Promise<number> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    return response.status;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function appExists(url: string, suggestion: string | undefined): Promise<RegistryCheck> {
+  try {
+    const status = await fetchStatus(url, APP_TIMEOUT_MS);
+    if (status === 404) return { status: "missing", suggestion, signals: [] };
+    if (status >= 200 && status < 300) return { status: "exists", suggestion, signals: [] };
+    return { status: "unknown", suggestion, signals: [] };
+  } catch {
+    return { status: "unknown", suggestion, signals: [] };
   }
 }
 
@@ -155,6 +185,9 @@ async function npmWeeklyDownloads(encoded: string): Promise<number | undefined> 
 
 async function checkPypi(name: string): Promise<RegistryCheck> {
   const suggestion = findSuggestion(name, POPULAR_PYPI);
+  if (appMode) {
+    return appExists(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`, suggestion);
+  }
   try {
     const downloadsPromise = pypiWeeklyDownloads(name);
     const result = await fetchJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`);
@@ -189,6 +222,10 @@ async function checkPypi(name: string): Promise<RegistryCheck> {
 
 async function checkNpm(name: string): Promise<RegistryCheck> {
   const suggestion = findSuggestion(name, POPULAR_NPM);
+  if (appMode) {
+    const encoded = name.startsWith("@") ? name.replace("/", "%2F") : name;
+    return appExists(`https://registry.npmjs.org/${encoded}/latest`, suggestion);
+  }
   try {
     const encoded = name.startsWith("@") ? name.replace("/", "%2F") : name;
     const latest = await fetchJson(`https://registry.npmjs.org/${encoded}/latest`);

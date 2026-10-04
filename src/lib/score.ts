@@ -1,5 +1,5 @@
 import type { Finding } from "./findings.js";
-import type { Grade, Lesson } from "./teacher.js";
+import type { Grade, Lesson } from "./lessons.js";
 
 export const PASS_MARK = 60;
 export const HIGH_FINDING_PENALTY = 15;

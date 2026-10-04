@@ -1,10 +1,12 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const projectRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const dataDir = process.env.GRASPER_DATA_DIR ?? join(projectRoot, "data");
-export const demoAppDir = join(projectRoot, "demo-app");
+export const dataDir = process.env.GRASPER_DATA_DIR ?? join(homedir(), ".grasper", "data");
+export const snapshotDir = join(dirname(dataDir), "data-snapshot");
+export const demoAppDir = process.env.GRASPER_APP_DIR ?? join(projectRoot, "demo-app");
 
 const eventsPath = join(dataDir, "events.jsonl");
 

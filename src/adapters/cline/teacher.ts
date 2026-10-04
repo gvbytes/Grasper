@@ -1,25 +1,9 @@
 import { Agent, createTool } from "@cline/sdk";
 import { z } from "zod";
+import type { Grade, Lesson } from "../../lib/lessons.js";
 import { getClinePassKey } from "./auth.js";
-import type { Decision } from "../plugin/guard.js";
-import type { Finding } from "./findings.js";
-
-export type Lesson = {
-  id: string;
-  title: string;
-  risk_level: "high" | "medium" | "low";
-  security: boolean;
-  body: string;
-  file_refs: { path: string; lines: string }[];
-  reason_check: string;
-  question: string;
-};
-
-export type Grade = {
-  score: number;
-  got_right: string[];
-  missed: string[];
-};
+import type { Decision } from "../../plugin/guard.js";
+import type { Finding } from "../../lib/findings.js";
 
 const LESSON_MODEL = process.env.TEACHER_MODEL ?? "cline-pass/deepseek-v4.1-flash";
 const GRADER_MODEL = process.env.GRADER_MODEL ?? "cline-pass/deepseek-v4-pro";

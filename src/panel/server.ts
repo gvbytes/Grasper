@@ -1,21 +1,22 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { readEvents, readJson, writeJson, projectRoot } from "../lib/store.js";
+import { dirname, join } from "node:path";
+import { dataDir, readEvents, readJson, writeJson, projectRoot } from "../lib/store.js";
 import type { Finding } from "../lib/findings.js";
-import type { Grade, Lesson } from "../lib/teacher.js";
+import type { Grade, Lesson } from "../lib/lessons.js";
 import { computeScore } from "../lib/score.js";
-import { gradeExplainBack } from "../lib/teacher.js";
+import { gradeExplainBack } from "../adapters/cline/teacher.js";
 import { readAppSource } from "../lib/source.js";
 
 const PORT = 4000;
+const snapshotDir = join(dirname(dataDir), "data-snapshot");
 
 let mode: "live" | "snapshot" = "live";
 
 async function readNamed<T>(name: string, fallback: T): Promise<T> {
   if (mode === "snapshot") {
     try {
-      const text = await readFile(join(projectRoot, "data-snapshot", `${name}.json`), "utf8");
+      const text = await readFile(join(snapshotDir, `${name}.json`), "utf8");
       return JSON.parse(text) as T;
     } catch {
       return fallback;
@@ -27,7 +28,7 @@ async function readNamed<T>(name: string, fallback: T): Promise<T> {
 async function readAllEvents() {
   if (mode === "snapshot") {
     try {
-      const text = await readFile(join(projectRoot, "data-snapshot", "events.jsonl"), "utf8");
+      const text = await readFile(join(snapshotDir, "events.jsonl"), "utf8");
       return text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
     } catch {
       return [];

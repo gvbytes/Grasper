@@ -1,6 +1,6 @@
 import { Agent, createTool } from "@cline/sdk";
 import { z } from "zod";
-import { getClinePassKey } from "../lib/auth.js";
+import { getClinePassKey } from "../adapters/cline/auth.js";
 
 const apiKey = await getClinePassKey();
 console.log("got key:", apiKey.slice(0, 4) + "****");
