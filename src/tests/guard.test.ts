@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createGrasperPlugin } from "../plugin/index.js";
 import { evaluateFileWrite, evaluateRunCommands, newGuardState } from "../plugin/guard.js";
-import { suspicionReasons } from "../lib/registry.js";
+import { computeSignals, riskAction } from "../lib/registry.js";
 
 {
   const state = newGuardState();
@@ -61,10 +61,14 @@ import { suspicionReasons } from "../lib/registry.js";
 }
 
 {
-  const reasons = suspicionReasons({ status: "exists", ageDays: 5, releaseCount: 2, suggestion: "requests" });
-  assert.equal(reasons.length, 3);
-  const none = suspicionReasons({ status: "exists", ageDays: 900, releaseCount: 40 });
+  const two = computeSignals({ ageDays: 5, releaseCount: 2, suggestion: "requests" });
+  assert.equal(two.length, 3);
+  assert.equal(riskAction(two), "block");
+  const one = computeSignals({ weeklyDownloads: 12 });
+  assert.equal(riskAction(one), "warn");
+  const none = computeSignals({ ageDays: 900, releaseCount: 40 });
   assert.equal(none.length, 0);
+  assert.equal(riskAction(none), "allow");
 }
 
 {
