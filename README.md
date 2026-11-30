@@ -2,7 +2,7 @@
 
 Keep the speed of AI. Become the owner of what it builds.
 
-Grasper sits inside the Cline agent while it builds your app. It blocks dangerous moves before
+Grasper sits inside your coding agent while it builds your app. It blocks dangerous moves before
 they happen (fake packages, secrets in code, `curl | sh`) and makes the agent record why it made
 each decision. After the build, a teacher agent writes lessons about your app, riskiest parts
 first, and grades you when you explain them back. A local panel shows everything live, with one
@@ -10,7 +10,7 @@ readiness score.
 
 Grasper runs in two ways:
 
-- **Cline CLI plugin:** install it into any project and chat with Cline as usual. Grasper guards every action.
+- **Agent plugins (Cline, Antigravity, Claude Code, Codex):** install the plugin for your agent and chat as usual. Grasper guards every action and logs decisions.
 - **Script mode:** a builder script runs a Cline agent (through the Cline SDK) with Grasper attached, then a scan, a teacher and a panel.
 
 Tested on macOS. The Linux steps use the same tools and commands.
@@ -24,7 +24,7 @@ Tested on macOS. The Linux steps use the same tools and commands.
 3. [Install the requirements (macOS / Linux)](#3-install-the-requirements)
 4. [Environment variables](#4-environment-variables)
 5. [Get the code and run the tests](#5-get-the-code-and-run-the-tests)
-6. [Run Grasper inside the Cline CLI](#6-run-grasper-inside-the-cline-cli)
+6. [Run Grasper inside your agent (Cline, Antigravity, Claude Code, Codex)](#6-run-grasper-inside-your-agent)
 7. [Lessons and explain-back for your own project](#7-lessons-and-explain-back-for-your-own-project)
 8. [Full demo with the included demo app](#8-full-demo-with-the-included-demo-app)
 9. [Command reference](#9-command-reference)
@@ -40,6 +40,10 @@ Tested on macOS. The Linux steps use the same tools and commands.
 | Part | Files | What it does |
 |---|---|---|
 | Cline plugin (installable) | `cline-plugin/` (built from `src/adapters/cline/plugin.ts`) | Guards every tool call: fake packages, secrets in code, `curl \| sh`. Adds the `log_decision` tool |
+| Antigravity plugin | `antigravity-plugin/` (built from `src/adapters/antigravity/`) | `PreToolUse` / `PostToolUse` hooks, rules, skill, and stdio MCP server for `log_decision` |
+| Claude Code plugin | `claude-plugin/` (built from `src/adapters/claude/`) | `PreToolUse` / `PostToolUse` hooks (exit code 2 on block), skill, and stdio MCP server for `log_decision` |
+| Codex plugin | `codex-plugin/` (built from `src/adapters/codex/`) | `PreToolUse` / `PostToolUse` hooks (including `apply_patch`), skill, and stdio MCP server for `log_decision` |
+| Shared hook & MCP core | `src/adapters/shared/` | Persists `GuardState` across hook subprocesses and runs the `log_decision` MCP server |
 | Guard logic (agent-agnostic core) | `src/plugin/guard.ts`, `src/lib/` | Install parser, registry checks (PyPI / npm), secret patterns, requirements files |
 | Builder runner (script mode) | `src/run-builder.ts`, `src/adapters/cline/builder-plugin.ts` | Starts a Cline agent through the SDK with Grasper attached |
 | Scan | `src/run-scan.ts` | Bandit + custom checks on the app |
@@ -47,7 +51,7 @@ Tested on macOS. The Linux steps use the same tools and commands.
 | Panel | `src/panel/` | Local web page on `http://127.0.0.1:4000` |
 | Demo app | `demo-app/` | Small Flask notes app with one SQL injection **seeded on purpose** |
 | Demo scripts | `scripts/demo-weakness.py`, `demo-app/fix-demo.py` | Show the weakness, apply or revert the fix |
-| Tests | `src/tests/` | Guard, registry, timing and codebase tests (no AI calls) |
+| Tests | `src/tests/` | Guard, registry, timing, codebase, and adapter tests (no AI calls) |
 
 ---
 
@@ -138,14 +142,17 @@ npm ci
 npm test
 ```
 
-`npm test` rebuilds the plugin bundle and runs four test suites. They need internet (registry checks)
+`npm test` rebuilds all four plugin bundles and runs five test suites. They need internet (registry checks)
 but no AI calls. You should see:
 
 ```
 ALL LIB TESTS PASSED
 ALL GUARD TESTS PASSED
+fake package: ... -> blocked
+...
 ALL TIMING TESTS PASSED
 ALL CODEBASE TESTS PASSED
+ALL ADAPTER TESTS PASSED
 ```
 
 **Install Bandit** (for `npm run scan`) in a virtual environment inside the `Grasper` folder:
@@ -166,7 +173,36 @@ source venv/bin/activate
 
 ---
 
-## 6. Run Grasper inside the Cline CLI
+## 6. Run Grasper inside your agent
+
+All four plugins share the same guardrails and write to `~/.grasper/data/events.jsonl`, so the panel (`npm run panel`) works the same way regardless of which agent you use.
+
+### Antigravity
+
+Install globally or into a single project's `.agents/` folder:
+
+```bash
+# Global
+cp -R antigravity-plugin ~/.gemini/config/plugins/grasper
+
+# Or project-only
+mkdir -p ~/grasper-try/.agents
+cp -R antigravity-plugin/* ~/grasper-try/.agents/
+```
+
+### Claude Code
+
+Load the plugin directory directly:
+
+```bash
+claude --plugin-dir "$PWD/claude-plugin"
+```
+
+### Codex
+
+Load `codex-plugin/` as a Codex plugin, or copy `codex-plugin/hooks/hooks.json` and `codex-plugin/.mcp.json` into `~/.codex/` (pointing the paths at `codex-plugin/dist/`).
+
+### Cline CLI
 
 > [!IMPORTANT]
 > **macOS: fully quit the Cline desktop app first** (Cline menu → Quit). Its background hub does not
@@ -318,8 +354,8 @@ the demo app is already in the repo.
 | Command | What it does | Needs |
 |---|---|---|
 | `npm ci` | Install Node dependencies | - |
-| `npm test` | Rebuild the plugin and run all tests | Internet |
-| `npm run build:plugin` | Rebuild `cline-plugin/grasper.js` | - |
+| `npm test` | Rebuild all plugins and run all tests | Internet |
+| `npm run build:plugin` | Rebuild `cline-plugin`, `antigravity-plugin`, `claude-plugin`, and `codex-plugin` | - |
 | `npm run panel` | Start the panel on `127.0.0.1:4000` | - |
 | `npm run scan` | Bandit + custom checks on `GRASPER_APP_DIR` | Bandit venv active (section 5) |
 | `npm run teach` | Write lessons for `GRASPER_APP_DIR` | ClinePass |
@@ -335,6 +371,7 @@ the demo app is already in the repo.
 ## 10. Where Grasper stores data
 
 - `~/.grasper/data/events.jsonl`: every block, warning, decision, tool error, lesson and grade.
+- `~/.grasper/data/guard-state.json`: logged decisions and per-session state shared between the MCP server and hook subprocesses.
 - `~/.grasper/data/findings.json`, `lessons.json`, `grades.json`: scan, teacher and grader output.
 - `~/.grasper/data-snapshot/`: the snapshot used by the panel's snapshot mode.
 
