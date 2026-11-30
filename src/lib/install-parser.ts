@@ -179,6 +179,19 @@ export function findInstalls(input: unknown): InstallRequest[] {
 
 export function hasCurlPipeSh(input: unknown): boolean {
   return extractCommandStrings(input).some((command) =>
-    /\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(command)
+    /\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?((ba|z|da|k)?sh|python\d*|node|perl)\b/.test(command)
+  );
+}
+
+export function hasDestructiveRm(input: unknown): boolean {
+  return extractCommandStrings(input).some((command) =>
+    splitSegments(command).some((seg) => {
+      const cleaned = seg.replace(/^(sudo\s+|env\s+)+/, "").trim();
+      if (!/^rm\s+/.test(cleaned)) return false;
+      const hasRecursiveForce =
+        /(?:^|\s)-[a-zA-Z]*r[a-zA-Z]*f|\s-[a-zA-Z]*f[a-zA-Z]*r|--recursive\b/.test(cleaned);
+      if (!hasRecursiveForce) return false;
+      return /(?:^|\s)(\/\*?|\~\/?\*?|\$HOME\/?\*?|\$\{HOME\}\/?\*?)(\s|$)/.test(cleaned);
+    })
   );
 }

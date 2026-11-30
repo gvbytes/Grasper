@@ -113,9 +113,11 @@ All are optional. Defaults work out of the box.
 |---|---|---|
 | `GRASPER_DATA_DIR` | `~/.grasper/data` | Where Grasper writes its log, findings, lessons and grades. The plugin and the panel must use the same folder |
 | `GRASPER_APP_DIR` | `<repo>/demo-app` | Absolute path of the app that the scan and the teacher work on |
+| `GRASPER_PORT` | `4000` | Port for the local Grasper panel |
+| `GRASPER_TIMEOUT_MS` | `2200` | Hook timeout budget in milliseconds |
+| `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | - | Optional provider key for `npm run teach` and panel grading (falls back to ClinePass if unset) |
+| `TEACHER_MODEL` / `GRADER_MODEL` | provider default | Override model for lessons or explain-back grading |
 | `BUILDER_MODEL` | `cline-pass/kimi-k3` | Model for the builder agent (script mode) |
-| `TEACHER_MODEL` | `cline-pass/deepseek-v4.1-flash` | Model that writes lessons |
-| `GRADER_MODEL` | `cline-pass/deepseek-v4-pro` | Model that grades explain-back answers |
 
 Demo app only (`demo-app/.env`):
 
@@ -247,15 +249,19 @@ Hooks run in fast mode with a ~2.2s budget: they verify packages exist on PyPI/n
 
 ## 7. Lessons and explain-back for your own project
 
-Needs ClinePass (the teacher and the grader use the `cline-pass` provider) and Bandit.
+You can run the scan, lessons, and explain-back in two ways:
+
+- **Inside your agent (no API keys needed):** ask Antigravity, Claude Code, or Codex to scan your project, write lessons, and grade your explain-back using Grasper's MCP tools (`scan_project`, `get_teach_context`, `submit_lessons`, `submit_grade`, `get_readiness`).
+- **From the CLI:** set `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` (or use ClinePass):
 
 ```bash
 cd Grasper
-source venv/bin/activate
 GRASPER_APP_DIR=~/grasper-try npm run scan
 GRASPER_APP_DIR=~/grasper-try npm run teach
 GRASPER_APP_DIR=~/grasper-try npm run panel
 ```
+
+`npm run scan` runs built-in static security checks for Python and JS/TS out of the box, plus Bandit automatically if installed in your environment.
 
 `GRASPER_APP_DIR` must be an absolute path (`~` is expanded by the shell). Open the panel, read the
 lessons (lesson 1 always explains how the whole app works), type an explain-back answer, and watch

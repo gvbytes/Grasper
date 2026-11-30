@@ -55,7 +55,7 @@ function callMcp(
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error(`MCP timeout. stderr=${stderr}`));
-    }, 5000);
+    }, 15000);
 
     child.stdout.on("data", (chunk) => {
       buffer += String(chunk);
@@ -97,7 +97,7 @@ try {
   const claudeHook = join(process.cwd(), "claude-plugin/dist/hook.js");
   const codexHook = join(process.cwd(), "codex-plugin/dist/hook.js");
 
-  // 1. MCP server: initialize, tools/list, tools/call(log_decision, check_package)
+  // 1. MCP server: initialize, tools/list, and full ownership workflow
   {
     const replies = await callMcp(
       agyMcp,
@@ -128,19 +128,100 @@ try {
             arguments: { registry: "pypi", name: "flask-remember-secure-pro" },
           },
         },
+        {
+          jsonrpc: "2.0",
+          id: 5,
+          method: "tools/call",
+          params: {
+            name: "scan_project",
+            arguments: { app_dir: join(process.cwd(), "demo-app") },
+          },
+        },
+        {
+          jsonrpc: "2.0",
+          id: 6,
+          method: "tools/call",
+          params: {
+            name: "get_teach_context",
+            arguments: { app_dir: join(process.cwd(), "demo-app") },
+          },
+        },
+        {
+          jsonrpc: "2.0",
+          id: 7,
+          method: "tools/call",
+          params: {
+            name: "submit_lessons",
+            arguments: {
+              lessons: [
+                {
+                  id: "sql-injection-login",
+                  title: "SQL injection in login",
+                  risk_level: "high",
+                  security: true,
+                  body: "app.py builds SQL with an f-string.",
+                  file_refs: [{ path: "app.py", lines: "100-102" }],
+                  reason_check: "No reason logged for raw SQL.",
+                  question: "How can an attacker bypass login?",
+                },
+              ],
+            },
+          },
+        },
+        {
+          jsonrpc: "2.0",
+          id: 8,
+          method: "tools/call",
+          params: {
+            name: "submit_grade",
+            arguments: {
+              lesson_id: "sql-injection-login",
+              score: 90,
+              got_right: ["Explained quote injection and parameterized queries."],
+              missed: [],
+            },
+          },
+        },
+        {
+          jsonrpc: "2.0",
+          id: 9,
+          method: "tools/call",
+          params: { name: "get_readiness", arguments: {} },
+        },
       ],
       env
     );
-    assert.equal(replies.length, 4);
+    assert.equal(replies.length, 9);
     const toolsList = replies[1].result as { tools: Array<{ name: string }> };
     assert.deepEqual(
       toolsList.tools.map((t) => t.name),
-      ["log_decision", "check_package"]
+      [
+        "log_decision",
+        "check_package",
+        "scan_project",
+        "get_teach_context",
+        "submit_lessons",
+        "submit_grade",
+        "get_readiness",
+      ]
     );
     const callRes = replies[2].result as { content: Array<{ text: string }> };
     assert.match(callRes.content[0].text, /"recorded":true/);
     const checkRes = replies[3].result as { content: Array<{ text: string }> };
     assert.match(checkRes.content[0].text, /"status":"missing"/);
+    const scanRes = JSON.parse((replies[4].result as { content: Array<{ text: string }> }).content[0].text);
+    assert.ok(scanRes.highCount >= 1);
+    const ctxRes = JSON.parse((replies[5].result as { content: Array<{ text: string }> }).content[0].text);
+    assert.ok(ctxRes.decisions.length >= 1);
+    assert.ok(ctxRes.findings.length >= 1);
+    const lessonsRes = JSON.parse((replies[6].result as { content: Array<{ text: string }> }).content[0].text);
+    assert.equal(lessonsRes.count, 1);
+    const gradeRes = JSON.parse((replies[7].result as { content: Array<{ text: string }> }).content[0].text);
+    assert.equal(gradeRes.ok, true);
+    assert.equal(gradeRes.readiness.passedLessons, 1);
+    const readinessRes = JSON.parse((replies[8].result as { content: Array<{ text: string }> }).content[0].text);
+    assert.equal(readinessRes.totalLessons, 1);
+    assert.ok(readinessRes.openHighFindings >= 1);
   }
 
   // 2. Antigravity hook: allows logged package, blocks fake package, blocks secret, logs PostToolUse error
@@ -198,6 +279,19 @@ try {
     const secretOut = JSON.parse(blockSecret.stdout) as { decision: string; reason: string };
     assert.equal(secretOut.decision, "deny");
     assert.match(secretOut.reason, /contains a secret/);
+
+    const blockRm = await runHook(
+      agyHook,
+      {
+        hookEventName: "PreToolUse",
+        conversationId: "conv-1",
+        cwd: process.cwd(),
+        toolCall: { id: "t3b", name: "run_command", args: { CommandLine: "rm -rf /" } },
+      },
+      env
+    );
+    assert.equal(blockRm.code, 0);
+    assert.equal(JSON.parse(blockRm.stdout).decision, "deny");
 
     const postErr = await runHook(
       agyHook,

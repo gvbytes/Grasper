@@ -1,14 +1,16 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { dataDir, demoAppDir, readEvents, readJson, writeJson, projectRoot } from "../lib/store.js";
+import { getAppContext } from "../lib/codebase.js";
 import type { Finding } from "../lib/findings.js";
 import type { Grade, Lesson } from "../lib/lessons.js";
-import { computeScore } from "../lib/score.js";
-import { gradeExplainBack } from "../adapters/cline/teacher.js";
-import { getAppContext } from "../lib/codebase.js";
+import { detectTeacherProvider, gradeExplainBackAnyProvider } from "../lib/llm-teacher.js";
+import { scanProject } from "../lib/scanner.js";
+import { computeScoreBreakdown } from "../lib/score.js";
+import { appendEvent, dataDir, demoAppDir, projectRoot, readEvents, readJson, writeJson } from "../lib/store.js";
 
-const PORT = 4000;
+const parsedPort = Number(process.env.GRASPER_PORT);
+const PORT = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 4000;
 const snapshotDir = join(dirname(dataDir), "data-snapshot");
 
 let mode: "live" | "snapshot" = "live";
@@ -29,7 +31,10 @@ async function readAllEvents() {
   if (mode === "snapshot") {
     try {
       const text = await readFile(join(snapshotDir, "events.jsonl"), "utf8");
-      return text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+      return text
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
     } catch {
       return [];
     }
@@ -44,8 +49,18 @@ async function buildState() {
     readNamed<{ lessons: Lesson[] }>("lessons", { lessons: [] }),
     readNamed<Record<string, Grade>>("grades", {}),
   ]);
-  const score = computeScore({ lessons, grades, findings });
-  return { mode, score, events, findings, lessons, grades };
+  const breakdown = computeScoreBreakdown({ lessons, grades, findings });
+  return {
+    mode,
+    provider: detectTeacherProvider(),
+    appDir: demoAppDir,
+    score: breakdown.score,
+    breakdown,
+    events,
+    findings,
+    lessons,
+    grades,
+  };
 }
 
 async function handleGrade(body: string): Promise<Grade & { lessonId: string }> {
@@ -54,21 +69,18 @@ async function handleGrade(body: string): Promise<Grade & { lessonId: string }> 
   const lesson = lessons.find((l) => l.id === lessonId);
   if (!lesson) throw new Error(`Unknown lesson ${lessonId}`);
   const app = await getAppContext(demoAppDir);
-  const grade = await gradeExplainBack({ lesson, answer, app, appDir: demoAppDir });
+  const grade = await gradeExplainBackAnyProvider({ lesson, answer, app, appDir: demoAppDir });
   const grades = await readJson<Record<string, Grade>>("grades", {});
   grades[lessonId] = grade;
   await writeJson("grades", grades);
-  await appendGradeEvent(lessonId, grade);
-  return { ...grade, lessonId };
-}
-
-async function appendGradeEvent(lessonId: string, grade: Grade) {
-  const { appendEvent } = await import("../lib/store.js");
   await appendEvent({
-    ts: new Date().toISOString(), source: "teacher", kind: "grade",
+    ts: new Date().toISOString(),
+    source: "teacher",
+    kind: "grade",
     summary: `Explain-back graded ${grade.score}/100 (${lessonId})`,
     detail: { lessonId, ...grade },
   });
+  return { ...grade, lessonId };
 }
 
 const page = await readFile(join(projectRoot, "src/panel/index.html"), "utf8");
@@ -93,6 +105,12 @@ createServer(async (req, res) => {
       res.end(JSON.stringify({ mode }));
       return;
     }
+    if (req.method === "POST" && req.url === "/api/scan") {
+      const result = await scanProject(demoAppDir, { persist: true });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(result));
+      return;
+    }
     if (req.method === "POST" && req.url === "/api/grade") {
       const grade = await handleGrade(await readBody(req));
       res.writeHead(200, { "content-type": "application/json" });
@@ -106,7 +124,7 @@ createServer(async (req, res) => {
     res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
   }
 }).listen(PORT, "127.0.0.1", () => {
-  console.log(`Grasper panel: http://127.0.0.1:${PORT}`);
+  console.log(`Grasper panel: http://127.0.0.1:${PORT} (app: ${demoAppDir}, grader: ${detectTeacherProvider()})`);
 });
 
 function readBody(req: import("node:http").IncomingMessage): Promise<string> {

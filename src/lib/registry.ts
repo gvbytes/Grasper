@@ -148,7 +148,10 @@ async function appExists(url: string, suggestion: string | undefined): Promise<R
   try {
     const status = await fetchStatus(url, APP_TIMEOUT_MS);
     if (status === 404) return { status: "missing", suggestion, signals: [] };
-    if (status >= 200 && status < 300) return { status: "exists", suggestion, signals: [] };
+    if (status >= 200 && status < 300) {
+      const signals = suggestion ? computeSignals({ suggestion }) : [];
+      return { status: "exists", suggestion, signals };
+    }
     return { status: "unknown", suggestion, signals: [] };
   } catch {
     return { status: "unknown", suggestion, signals: [] };

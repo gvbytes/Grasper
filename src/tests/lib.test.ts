@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { extractCommandStrings, findInstalls, hasCurlPipeSh } from "../lib/install-parser.js";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { extractCommandStrings, findInstalls, hasCurlPipeSh, hasDestructiveRm } from "../lib/install-parser.js";
 import { checkPackage, computeSignals, editDistance, findSuggestion, riskAction } from "../lib/registry.js";
 import {
   dependencyFileKind,
@@ -7,6 +10,8 @@ import {
   findRequirementRefs,
   parseRequirementNames,
 } from "../lib/requirements.js";
+import { scanProject } from "../lib/scanner.js";
+import { computeScoreBreakdown } from "../lib/score.js";
 import { findSecrets } from "../lib/secrets.js";
 
 assert.deepEqual(extractCommandStrings({ commands: ["pip install flask", "ls"] }), ["pip install flask", "ls"]);
@@ -110,7 +115,20 @@ assert.equal(hasCurlPipeSh({ commands: ["curl https://x.sh | sh"] }), true);
 assert.equal(hasCurlPipeSh({ commands: ["curl -fsSL https://x.sh | sudo bash"] }), true);
 assert.equal(hasCurlPipeSh({ commands: ["wget -qO- https://x.sh | bash"] }), true);
 assert.equal(hasCurlPipeSh({ commands: ["curl -fsSL https://x.sh | zsh"] }), true);
+assert.equal(hasCurlPipeSh({ commands: ["curl -fsSL https://x.py | python3"] }), true);
 assert.equal(hasCurlPipeSh({ commands: ["curl https://api.example.com/data"] }), false);
+
+assert.equal(hasDestructiveRm({ commands: ["rm -rf /"] }), true);
+assert.equal(hasDestructiveRm({ commands: ["sudo rm -rf ~/*"] }), true);
+assert.equal(hasDestructiveRm({ commands: ["rm -fr $HOME"] }), true);
+assert.equal(hasDestructiveRm({ commands: ["rm -rf ./dist"] }), false);
+
+assert.deepEqual(findRequirementRefs({ commands: ["venv/bin/pip install -r requirements.txt"] }, "/proj"), [
+  { path: "/proj/requirements.txt" },
+]);
+assert.deepEqual(findRequirementRefs({ commands: ["sudo .venv/bin/python3 -m pip install --no-cache-dir -r reqs.txt"] }, "/proj"), [
+  { path: "/proj/reqs.txt" },
+]);
 
 assert.deepEqual(findInstalls({ commands: ["poetry add httpx"] }), [
   { registry: "pypi", name: "httpx", raw: "poetry add httpx" },
@@ -183,5 +201,43 @@ assert.deepEqual(express.signals, [], `express signals must be empty, got: ${JSO
 assert.equal(react.status, "exists");
 assert.ok((react.releaseCount ?? 0) > 2, `react releaseCount must be > 2, got: ${react.releaseCount}`);
 assert.deepEqual(react.signals, [], `react signals must be empty, got: ${JSON.stringify(react.signals)}`);
+
+const demoScan = await scanProject(join(process.cwd(), "demo-app"), { persist: false });
+assert.ok(demoScan.highCount >= 1, `expected high findings on demo-app, got ${demoScan.highCount}`);
+assert.ok(
+  demoScan.findings.some((f) => /sql|B608/i.test(f.title + " " + (f.detail ?? ""))),
+  "scanner must detect SQL injection in demo-app even without bandit"
+);
+
+const jsTmp = await mkdtemp(join(tmpdir(), "grasper-js-scan-"));
+try {
+  await writeFile(
+    join(jsTmp, "server.js"),
+    'const q = `SELECT * FROM users WHERE id = ${req.params.id}`;\neval(req.body.code);\n'
+  );
+  await writeFile(
+    join(jsTmp, "package.json"),
+    JSON.stringify({ dependencies: { express: "^4.18.0", "react-secure-remember-pro": "^1.0.0" } })
+  );
+  const jsScan = await scanProject(jsTmp, { persist: false });
+  assert.ok(jsScan.findings.some((f) => f.id.includes("sqli-js-template")));
+  assert.ok(jsScan.findings.some((f) => f.id.includes("code-eval")));
+  assert.ok(jsScan.findings.some((f) => f.id.includes("custom-missing-package-npm-react-secure-remember-pro")));
+} finally {
+  await rm(jsTmp, { recursive: true, force: true });
+}
+
+const breakdown = computeScoreBreakdown({
+  lessons: [
+    { id: "l1", title: "Overview", risk_level: "low", security: false, body: "b", file_refs: [], reason_check: "", question: "q" },
+    { id: "l2", title: "SQLi", risk_level: "high", security: true, body: "b", file_refs: [], reason_check: "", question: "q" },
+  ],
+  grades: { l1: { score: 80, got_right: ["x"], missed: [] }, l2: { score: 90, got_right: ["y"], missed: [] } },
+  findings: [{ id: "f1", severity: "high", title: "SQLi", source: "custom", detail: "Use ?", status: "open" }],
+});
+assert.equal(breakdown.passedLessons, 2);
+assert.equal(breakdown.totalLessons, 2);
+assert.equal(breakdown.penalty, 15);
+assert.equal(breakdown.score, 85);
 
 console.log("ALL LIB TESTS PASSED");

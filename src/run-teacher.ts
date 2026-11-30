@@ -1,8 +1,8 @@
-import { appendEvent, demoAppDir, readEvents, readJson, writeJson } from "./lib/store.js";
-import type { Finding } from "./lib/findings.js";
-import type { Decision } from "./plugin/guard.js";
-import { generateLessons } from "./adapters/cline/teacher.js";
 import { getAppContext } from "./lib/codebase.js";
+import type { Finding } from "./lib/findings.js";
+import { detectTeacherProvider, generateLessonsAnyProvider } from "./lib/llm-teacher.js";
+import { appendEvent, demoAppDir, readEvents, readJson, writeJson } from "./lib/store.js";
+import type { Decision } from "./plugin/guard.js";
 
 const events = await readEvents();
 const decisions: Decision[] = events
@@ -21,17 +21,26 @@ const guardEvents = events
   .filter((event) => ["block", "warn", "seeded_weakness"].includes(event.kind))
   .map((event) => ({ kind: event.kind, summary: event.summary }));
 const app = await getAppContext(demoAppDir);
+const provider = detectTeacherProvider();
 
 console.log(
-  `Teacher input: ${decisions.length} decisions, ${guardEvents.length} guard events, ${findings.length} findings, ${app.fileCount} files, ${app.mode} mode.`
+  `Teacher (${provider}): ${decisions.length} decisions, ${guardEvents.length} guard events, ${findings.length} findings, ${app.fileCount} files, ${app.mode} mode.`
 );
 
 try {
-  const lessons = await generateLessons({ decisions, findings, guardEvents, app, appDir: demoAppDir });
+  const lessons = await generateLessonsAnyProvider({
+    decisions,
+    findings,
+    guardEvents,
+    app,
+    appDir: demoAppDir,
+  });
   await writeJson("lessons", { lessons });
   for (const lesson of lessons) {
     await appendEvent({
-      ts: new Date().toISOString(), source: "teacher", kind: "lesson",
+      ts: new Date().toISOString(),
+      source: "teacher",
+      kind: "lesson",
       summary: `Lesson: ${lesson.title} [${lesson.risk_level}]`,
       detail: { id: lesson.id, security: lesson.security },
     });
@@ -40,7 +49,9 @@ try {
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   if (message.includes("Cline login") || message.includes("requires re-authentication")) {
-    console.error("STOP: sign in again in the Cline app, then retry.");
+    console.error(
+      "STOP: set GEMINI_API_KEY, ANTHROPIC_API_KEY, or OPENAI_API_KEY, sign in to Cline, or generate lessons through your agent's Grasper MCP tools."
+    );
   } else {
     console.error("Teacher failed:", message);
   }

@@ -1,18 +1,21 @@
 ---
 name: grasper
-description: Guardrails and decision logging for AI-built apps using Grasper's log_decision MCP tool and PreToolUse/PostToolUse hooks.
+description: Full Grasper workflow — guardrails, decision logging, security scanning, lessons, explain-back grading, and readiness tracking.
 ---
 
 # Grasper
 
-Grasper monitors tool calls to block fake/hallucinated packages, hardcoded secrets, and `curl | sh` commands, while recording your architectural and package decisions for the Grasper panel (`http://127.0.0.1:4000`).
+Grasper helps the user own what AI builds: it blocks fake packages, hardcoded secrets, `curl | sh`, and destructive `rm` commands, logs architectural decisions, scans for security issues, writes risk-first lessons, and grades explain-back answers.
 
-## Usage
+## Tools
 
-1. Before installing a package or making an architectural choice (framework, database, auth, sessions, structure), call the `log_decision` MCP tool with:
-   - `topic`: e.g. `"package"`, `"framework"`, `"database"`, `"auth"`, `"sessions"`, `"structure"`
-   - `choice`: e.g. `"flask"`
-   - `reason`: 1–2 plain sentences explaining why
-   - `package_name` (optional): the package name when `topic` is `"package"`
-2. Optionally call `check_package` with `registry` (`"pypi"` or `"npm"`) and `name` to verify a package before installing it.
-3. If Grasper blocks a command or file write, read the block reason and fix the issue (replace the invented package, move the secret to `.env`, or call `log_decision` first).
+1. **During a build:**
+   - Call `log_decision` (`topic`, `choice`, `reason`, optional `package_name`) BEFORE choosing a framework, database, auth approach, or installing a package.
+   - Optionally call `check_package` (`registry`, `name`) to verify a PyPI or npm package before installing.
+   - If a hook blocks a command or file write, fix the root cause (replace the invented package, move secrets to `.env`, or log the decision first).
+
+2. **After a build (Scan -> Teach -> Explain-back -> Readiness):**
+   - Call `scan_project` (`app_dir`) to run static security checks, secret checks, and dependency verification.
+   - Call `get_teach_context` (`app_dir`), write risk-first lessons citing real files and line numbers (Lesson 1 = "How your app works", followed by high/medium findings, blocked events, and key decisions), and save them with `submit_lessons`.
+   - When the user answers an explain-back question, verify their explanation against the real code and save the result with `submit_grade` (`lesson_id`, `score`, `got_right`, `missed`). Security accuracy counts most (cap score at 40 on wrong security claims).
+   - Call `get_readiness` anytime to show the user's current readiness score, open high-risk findings, and remaining lessons.

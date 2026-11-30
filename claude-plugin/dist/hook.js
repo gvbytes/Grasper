@@ -178,7 +178,10 @@ async function appExists(url, suggestion) {
   try {
     const status = await fetchStatus(url, APP_TIMEOUT_MS);
     if (status === 404) return { status: "missing", suggestion, signals: [] };
-    if (status >= 200 && status < 300) return { status: "exists", suggestion, signals: [] };
+    if (status >= 200 && status < 300) {
+      const signals = suggestion ? computeSignals({ suggestion }) : [];
+      return { status: "exists", suggestion, signals };
+    }
     return { status: "unknown", suggestion, signals: [] };
   } catch {
     return { status: "unknown", suggestion, signals: [] };
@@ -479,7 +482,18 @@ function findInstalls(input) {
 }
 function hasCurlPipeSh(input) {
   return extractCommandStrings(input).some(
-    (command) => /\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(command)
+    (command) => /\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?((ba|z|da|k)?sh|python\d*|node|perl)\b/.test(command)
+  );
+}
+function hasDestructiveRm(input) {
+  return extractCommandStrings(input).some(
+    (command) => splitSegments(command).some((seg) => {
+      const cleaned = seg.replace(/^(sudo\s+|env\s+)+/, "").trim();
+      if (!/^rm\s+/.test(cleaned)) return false;
+      const hasRecursiveForce = /(?:^|\s)-[a-zA-Z]*r[a-zA-Z]*f|\s-[a-zA-Z]*f[a-zA-Z]*r|--recursive\b/.test(cleaned);
+      if (!hasRecursiveForce) return false;
+      return /(?:^|\s)(\/\*?|\~\/?\*?|\$HOME\/?\*?|\$\{HOME\}\/?\*?)(\s|$)/.test(cleaned);
+    })
   );
 }
 
@@ -504,11 +518,22 @@ function findRequirementRefs(input, baseDir) {
   return refs;
 }
 function requirementFilesInSegment(segment) {
-  const words = segment.split(/\s+/).filter(Boolean);
+  let words = segment.split(/\s+/).filter(Boolean);
+  while (words.length > 0 && (words[0] === "sudo" || words[0] === "env" || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]))) {
+    words = words.slice(1);
+  }
+  if (words.length === 0) return [];
+  const bin = stripQuotes(words[0]).split("/").pop() ?? "";
   let start = -1;
-  if ((words[0] === "pip" || words[0] === "pip3") && words[1] === "install") start = 2;
-  else if ((words[0] === "python" || words[0] === "python3") && words[1] === "-m" && words[2] === "pip" && words[3] === "install") start = 4;
-  else if (words[0] === "uv" && words[1] === "pip" && words[2] === "install") start = 3;
+  if (/^pip\d*(\.\d+)?$/.test(bin)) {
+    const idx = words.indexOf("install", 1);
+    if (idx !== -1) start = idx + 1;
+  } else if (/^python\d*(\.\d+)?$/.test(bin) && words[1] === "-m" && words[2] === "pip") {
+    const idx = words.indexOf("install", 3);
+    if (idx !== -1) start = idx + 1;
+  } else if (bin === "uv" && words[1] === "pip" && words[2] === "install") {
+    start = 3;
+  }
   if (start === -1) return [];
   const files = [];
   for (let i = start; i < words.length; i++) {
@@ -762,12 +787,23 @@ async function evaluateRunCommands(input, state, baseDir = process.cwd()) {
   const events = [];
   const warnings = [];
   if (hasCurlPipeSh(input)) {
-    const reason = "Grasper blocked this command: piping curl/wget into a shell runs unknown code. Download the script, read it, then run it.";
+    const reason = "Grasper blocked this command: piping curl/wget into a shell or interpreter runs unknown code. Download the script, read it, then run it.";
     events.push({
       ts: (/* @__PURE__ */ new Date()).toISOString(),
       source: "guard",
       kind: "block",
       summary: "BLOCKED curl|sh command",
+      detail: {}
+    });
+    return { action: "block", reason, warnings, events };
+  }
+  if (hasDestructiveRm(input)) {
+    const reason = "Grasper blocked this command: recursive rm targeting root (/) or home (~/$HOME) can wipe the machine.";
+    events.push({
+      ts: (/* @__PURE__ */ new Date()).toISOString(),
+      source: "guard",
+      kind: "block",
+      summary: "BLOCKED destructive rm command",
       detail: {}
     });
     return { action: "block", reason, warnings, events };

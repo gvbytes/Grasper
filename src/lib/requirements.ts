@@ -23,14 +23,26 @@ export function findRequirementRefs(input: unknown, baseDir: string): Requiremen
 }
 
 function requirementFilesInSegment(segment: string): string[] {
-  const words = segment.split(/\s+/).filter(Boolean);
+  let words = segment.split(/\s+/).filter(Boolean);
+  while (
+    words.length > 0 &&
+    (words[0] === "sudo" || words[0] === "env" || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]))
+  ) {
+    words = words.slice(1);
+  }
+  if (words.length === 0) return [];
+
+  const bin = stripQuotes(words[0]).split("/").pop() ?? "";
   let start = -1;
-  if ((words[0] === "pip" || words[0] === "pip3") && words[1] === "install") start = 2;
-  else if (
-    (words[0] === "python" || words[0] === "python3") &&
-    words[1] === "-m" && words[2] === "pip" && words[3] === "install"
-  ) start = 4;
-  else if (words[0] === "uv" && words[1] === "pip" && words[2] === "install") start = 3;
+  if (/^pip\d*(\.\d+)?$/.test(bin)) {
+    const idx = words.indexOf("install", 1);
+    if (idx !== -1) start = idx + 1;
+  } else if (/^python\d*(\.\d+)?$/.test(bin) && words[1] === "-m" && words[2] === "pip") {
+    const idx = words.indexOf("install", 3);
+    if (idx !== -1) start = idx + 1;
+  } else if (bin === "uv" && words[1] === "pip" && words[2] === "install") {
+    start = 3;
+  }
   if (start === -1) return [];
 
   const files: string[] = [];

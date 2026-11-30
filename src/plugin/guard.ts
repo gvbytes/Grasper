@@ -1,4 +1,4 @@
-import { findInstalls, hasCurlPipeSh, type InstallRequest } from "../lib/install-parser.js";
+import { findInstalls, hasCurlPipeSh, hasDestructiveRm, type InstallRequest } from "../lib/install-parser.js";
 import { checkPackage, riskAction } from "../lib/registry.js";
 import {
   dependencyFileKind,
@@ -143,11 +143,22 @@ export async function evaluateRunCommands(
 
   if (hasCurlPipeSh(input)) {
     const reason =
-      "Grasper blocked this command: piping curl/wget into a shell runs unknown code. " +
+      "Grasper blocked this command: piping curl/wget into a shell or interpreter runs unknown code. " +
       "Download the script, read it, then run it.";
     events.push({
       ts: new Date().toISOString(), source: "guard", kind: "block",
       summary: "BLOCKED curl|sh command",
+      detail: {},
+    });
+    return { action: "block", reason, warnings, events };
+  }
+
+  if (hasDestructiveRm(input)) {
+    const reason =
+      "Grasper blocked this command: recursive rm targeting root (/) or home (~/$HOME) can wipe the machine.";
+    events.push({
+      ts: new Date().toISOString(), source: "guard", kind: "block",
+      summary: "BLOCKED destructive rm command",
       detail: {},
     });
     return { action: "block", reason, warnings, events };
