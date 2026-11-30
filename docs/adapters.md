@@ -4,8 +4,12 @@ Grasper is split for portability:
 
 | Layer | Location | Agent-specific? |
 |---|---|---|
-| Core | `src/lib/*`, `src/plugin/guard.ts` | No. No `@cline` imports. |
-| Cline adapter | `src/adapters/cline/*` | Yes: SDK plugin, teacher Agent, auth. |
+| Core | `src/lib/*`, `src/plugin/guard.ts` | No. No agent SDK imports. |
+| Shared hook & MCP core | `src/adapters/shared/*` | No. Persists `GuardState`, runs budget/events, serves `log_decision` over stdio MCP. |
+| Cline adapter | `src/adapters/cline/*`, `cline-plugin/` | Yes: SDK plugin, teacher Agent, auth. |
+| Antigravity adapter | `src/adapters/antigravity/*`, `antigravity-plugin/` | Yes: `PreToolUse` / `PostToolUse` JSON stdout contract + `hooks.json` + `mcp_config.json`. |
+| Claude Code adapter | `src/adapters/claude/*`, `claude-plugin/` | Yes: `PreToolUse` / `PostToolUse` exit-code-2 contract + `.claude-plugin/plugin.json` + `.mcp.json`. |
+| Codex adapter | `src/adapters/codex/*`, `codex-plugin/` | Yes: `PreToolUse` / `PostToolUse` exit-code-2 contract + `.codex-plugin/plugin.json` + `.mcp.json`. |
 | Shared UI | `src/panel/*` | No. Reads JSON files only. |
 
 The core gives every adapter the same building blocks:

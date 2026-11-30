@@ -1,0 +1,16 @@
+{
+  "name": "grasper",
+  "displayName": "Grasper",
+  "version": "1.0.0",
+  "description": "Guardrails and decision logging for AI-built apps: blocks fake packages, secrets in code, and curl|sh, and logs technical decisions.",
+  "author": {
+    "name": "gvbytes",
+    "url": "https://github.com/gvbytes"
+  },
+  "repository": "https://github.com/gvbytes/Grasper",
+  "suggestedPrompts": [
+    "Log a technical decision with log_decision before choosing a framework or package",
+    "Build a small Flask app while logging every package and architecture decision",
+    "Check my project for security issues and explain the riskiest parts"
+  ]
+}

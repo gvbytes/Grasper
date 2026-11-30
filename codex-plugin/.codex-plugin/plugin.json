@@ -1,0 +1,12 @@
+{
+  "name": "grasper",
+  "version": "1.0.0",
+  "description": "Guardrails and decision logging for AI-built apps: blocks fake packages, secrets in code, and curl|sh, and logs technical decisions.",
+  "hooks": "./hooks/hooks.json",
+  "mcpServers": {
+    "grasper": {
+      "command": "node",
+      "args": ["./dist/mcp-server.js"]
+    }
+  }
+}

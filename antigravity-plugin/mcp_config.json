@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "grasper": {
+      "command": "node",
+      "args": ["dist/mcp-server.js"]
+    }
+  }
+}
