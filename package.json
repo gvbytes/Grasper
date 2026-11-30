@@ -19,8 +19,8 @@
     "guard-demo": "tsx src/run-builder.ts --guard-demo"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "gvbytes",
+  "license": "MIT",
   "dependencies": {
     "@cline/sdk": "^0.0.90",
     "tsx": "^4.23.15",

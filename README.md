@@ -2,6 +2,8 @@
 
 Keep the speed of AI. Become the owner of what it builds.
 
+![Grasper panel](docs/panel.png)
+
 Grasper sits inside your coding agent while it builds your app. It blocks dangerous moves before
 they happen (fake packages, secrets in code, `curl | sh`) and makes the agent record why it made
 each decision. After the build, a teacher agent writes lessons about your app, riskiest parts
@@ -31,7 +33,6 @@ Tested on macOS. The Linux steps use the same tools and commands.
 10. [Where Grasper stores data](#10-where-grasper-stores-data)
 11. [Troubleshooting](#11-troubleshooting)
 12. [Large codebases](#12-large-codebases)
-13. [Rate limits](#13-rate-limits)
 
 ---
 
@@ -62,9 +63,9 @@ Tested on macOS. The Linux steps use the same tools and commands.
 | Git | any recent | Cloning the repo |
 | Node.js + npm | **22 or newer** | Running all Grasper plugins, hooks, MCP servers, and the panel |
 | Python 3 + pip + venv | 3.10 or newer | The demo app and Bandit |
-| Bandit | latest (in a venv, section 5) | The security scan |
-| Your agent | Antigravity, Claude Code, Codex, or Cline | Running Grasper as a plugin |
-| ClinePass subscription | - | Optional, only for **script mode** (`npm run teach`, `npm run smoke`, `npm run guard-demo`) |
+| Bandit | latest (optional, section 5) | Extra Python security checks during `npm run scan` |
+| Your agent | Antigravity, Claude Code, Codex, or Cline | Running Grasper as a plugin or subagent |
+| LLM key or ClinePass | optional | Only for standalone CLI `npm run teach` / script mode (not needed when using Grasper's MCP tools inside your agent) |
 | Internet access | - | Registry checks against pypi.org and registry.npmjs.org |
 
 Grasper's Node dependencies (`zod`, `tsx`, `typescript`, `esbuild`, `@cline/sdk`) are listed in
@@ -347,8 +348,8 @@ the demo app is already in the repo.
 | `npm test` | Rebuild all plugins and run all tests | Internet |
 | `npm run build:plugin` | Rebuild `cline-plugin`, `antigravity-plugin`, `claude-plugin`, and `codex-plugin` | - |
 | `npm run panel` | Start the panel on `127.0.0.1:4000` | - |
-| `npm run scan` | Bandit + custom checks on `GRASPER_APP_DIR` | Bandit venv active (section 5) |
-| `npm run teach` | Write lessons for `GRASPER_APP_DIR` | ClinePass |
+| `npm run scan` | Built-in static checks (+ Bandit if installed) on `GRASPER_APP_DIR` | - |
+| `npm run teach` | Write lessons for `GRASPER_APP_DIR` | `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` or ClinePass |
 | `npm run smoke` | Check the SDK and the stored Cline login | ClinePass |
 | `npm run guard-demo` | Builder agent tries a fake install and a secret paste | ClinePass |
 | `npm run build:demo` | Builder agent builds `demo-app/` | ClinePass |

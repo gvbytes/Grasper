@@ -146,6 +146,8 @@ assert.equal(findSecrets(`GEMINI_KEY = "${fakeGoogleKey}"`)[0]?.kind, "google_ap
 assert.equal(findSecrets(`STRIPE = "${fakeStripeKey}"`)[0]?.kind, "stripe_key");
 assert.equal(findSecrets('DB = "postgresql://admin:Sup3rS3cretPass@db.example.com:5432/app"')[0]?.kind, "db_url_password");
 assert.equal(findSecrets('OPENAI_KEY = "sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz123456"').length, 1);
+assert.equal(findSecrets(`f"SELECT * FROM users WHERE password_hash = '{password}'"`).length, 0);
+assert.equal(findSecrets('const sql = `WHERE password = "${password}"`;').length, 0);
 
 assert.equal(editDistance("flask", "flaks"), 2);
 assert.equal(editDistance("requets", "requests"), 1);

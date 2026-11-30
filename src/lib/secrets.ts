@@ -37,6 +37,7 @@ function isPlaceholder(value: string): boolean {
   if (PLACEHOLDERS.has(lowered)) return true;
   if (/^(.)\1+$/.test(value)) return true;
   if (/^(process\.env|os\.environ|env\(|getenv)/.test(value)) return true;
+  if (/^(\$?\{[^}]+\}|<[^>]+>|%\([^)]+\)s)$/.test(value.trim())) return true;
   return false;
 }
 
