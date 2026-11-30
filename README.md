@@ -399,14 +399,6 @@ The teacher and the grader pick a mode automatically (`src/lib/codebase.ts`):
 
 ---
 
-## 13. Rate limits
-
-ClinePass enforces a 5-hour usage limit per account. The builder, teacher, grader, smoke test and
-guard demo all use it. If you hit the limit mid-demo, switch the panel to snapshot mode
-(`npm run snapshot` beforehand).
-
----
-
 ## License
 
 MIT. See [LICENSE](LICENSE).
