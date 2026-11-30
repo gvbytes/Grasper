@@ -14,4 +14,5 @@ Grasper monitors tool calls to block fake/hallucinated packages, hardcoded secre
    - `choice`: e.g. `"flask"`
    - `reason`: 1–2 plain sentences explaining why
    - `package_name` (optional): the package name when `topic` is `"package"`
-2. If Grasper blocks a command or file write, read the block reason and fix the issue (replace the invented package, move the secret to `.env`, or call `log_decision` first).
+2. Optionally call `check_package` (`mcp__grasper__check_package`) with `registry` (`"pypi"` or `"npm"`) and `name` to verify a package before installing it.
+3. If Grasper blocks a command or file write, read the block reason and fix the issue (replace the invented package, move the secret to `.env`, or call `log_decision` first).

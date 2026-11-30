@@ -1,3 +1,4 @@
+import { checkPackage, riskAction } from "../../lib/registry.js";
 import { appendEvent } from "../../lib/store.js";
 import type { Decision } from "../../plugin/guard.js";
 import { recordDecision } from "./guard-state-store.js";
@@ -39,6 +40,27 @@ const LOG_DECISION_TOOL = {
   },
 };
 
+const CHECK_PACKAGE_TOOL = {
+  name: "check_package",
+  description:
+    "Check whether a PyPI or npm package exists and inspect its risk signals before installing it.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      registry: {
+        type: "string",
+        enum: ["pypi", "npm"],
+        description: "Package registry to query: pypi or npm.",
+      },
+      name: {
+        type: "string",
+        description: "Package name to verify.",
+      },
+    },
+    required: ["registry", "name"],
+  },
+};
+
 function sendResponse(id: string | number | null | undefined, result: unknown): void {
   if (id === undefined) return;
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
@@ -77,13 +99,33 @@ async function handleRequest(req: JsonRpcRequest): Promise<void> {
   }
 
   if (method === "tools/list") {
-    sendResponse(id, { tools: [LOG_DECISION_TOOL] });
+    sendResponse(id, { tools: [LOG_DECISION_TOOL, CHECK_PACKAGE_TOOL] });
     return;
   }
 
   if (method === "tools/call") {
     const toolName = params?.name;
     const args = (params?.arguments ?? {}) as Record<string, unknown>;
+
+    if (toolName === "check_package") {
+      const registry = args.registry === "pypi" || args.registry === "npm" ? args.registry : null;
+      const name = typeof args.name === "string" ? args.name.trim() : "";
+      if (!registry || !name) {
+        sendResponse(id, {
+          isError: true,
+          content: [{ type: "text", text: "registry ('pypi' or 'npm') and name are required." }],
+        });
+        return;
+      }
+
+      const check = await checkPackage(registry, name);
+      const risk = check.status === "exists" ? riskAction(check.signals) : check.status;
+      sendResponse(id, {
+        content: [{ type: "text", text: JSON.stringify({ registry, name, risk, ...check }) }],
+      });
+      return;
+    }
+
     if (toolName !== "log_decision") {
       sendError(id, -32601, `Unknown tool: ${String(toolName)}`);
       return;

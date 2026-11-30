@@ -1,4 +1,3 @@
-
 export type SecretMatch = {
   kind: string;
   masked: string;
@@ -11,15 +10,22 @@ const PLACEHOLDERS = new Set([
 ]);
 
 const KEY_PATTERNS: { kind: string; regex: RegExp }[] = [
-  { kind: "anthropic_key", regex: /sk-ant-[a-zA-Z0-9_-]{20,}/ },
-  { kind: "openai_key", regex: /sk-[a-zA-Z0-9_-]{20,}/ },
-  { kind: "aws_access_key", regex: /AKIA[0-9A-Z]{16}/ },
-  { kind: "github_token", regex: /gh[pousr]_[a-zA-Z0-9]{20,}/ },
-  { kind: "private_key", regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/ },
+  { kind: "anthropic_key", regex: /sk-ant-[a-zA-Z0-9_-]{20,}/g },
+  { kind: "openai_key", regex: /sk-(?:proj-)?[a-zA-Z0-9_-]{20,}/g },
+  { kind: "google_api_key", regex: /AIza[0-9A-Za-z_-]{35}/g },
+  { kind: "stripe_key", regex: /[sr]k_(?:live|test)_[0-9a-zA-Z]{16,}/g },
+  { kind: "aws_access_key", regex: /AKIA[0-9A-Z]{16}/g },
+  { kind: "github_token", regex: /gh[pousr]_[a-zA-Z0-9]{20,}/g },
+  { kind: "slack_token", regex: /xox[baprs]-[0-9a-zA-Z-]{10,}/g },
+  { kind: "hf_token", regex: /hf_[a-zA-Z0-9]{20,}/g },
+  { kind: "pypi_token", regex: /pypi-[a-zA-Z0-9_-]{20,}/g },
+  { kind: "npm_token", regex: /npm_[a-zA-Z0-9]{20,}/g },
+  { kind: "db_url_password", regex: /(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s"']+:([^@\s"']+)@[a-zA-Z0-9.-]+/g },
+  { kind: "private_key", regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g },
 ];
 
 const ASSIGNMENT_REGEX =
-  /[a-z0-9_]*(?:api[-_]?key|secret|token|password|passwd)[a-z0-9_]*\s*[:=]\s*["']([^"']{8,})["']/i;
+  /[a-z0-9_]*(?:api[-_]?key|secret|token|password|passwd)[a-z0-9_]*\s*[:=]\s*["']([^"']{8,})["']/gi;
 
 export function maskSecret(value: string): string {
   if (value.length <= 4) return "****";
@@ -42,15 +48,25 @@ export function isEnvFile(path: string | undefined): boolean {
 
 export function findSecrets(text: string): SecretMatch[] {
   const matches: SecretMatch[] = [];
+  const seenValues = new Set<string>();
+
   for (const { kind, regex } of KEY_PATTERNS) {
-    const match = text.match(regex);
-    if (match) matches.push({ kind, masked: maskSecret(match[0]) });
+    for (const match of text.matchAll(regex)) {
+      const raw = match[1] ?? match[0];
+      if (kind === "db_url_password" && isPlaceholder(raw)) continue;
+      if (seenValues.has(raw)) continue;
+      seenValues.add(raw);
+      matches.push({ kind, masked: maskSecret(raw) });
+    }
   }
-  for (const match of text.matchAll(new RegExp(ASSIGNMENT_REGEX, "gi"))) {
+
+  for (const match of text.matchAll(ASSIGNMENT_REGEX)) {
     const value = match[1];
-    if (isPlaceholder(value)) continue;
+    if (isPlaceholder(value) || seenValues.has(value)) continue;
+    seenValues.add(value);
     const name = match[0].split(/[:=]/)[0].trim();
     matches.push({ kind: "assignment", masked: `${name} = "${maskSecret(value)}"` });
   }
+
   return matches;
 }

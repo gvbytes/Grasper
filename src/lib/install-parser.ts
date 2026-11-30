@@ -133,9 +133,20 @@ function parseSegment(segment: string): InstallRequest[] {
   if (program === "uv" && words[1] === "add") {
     return collectPackages(words.slice(2), segment, "pypi");
   }
+  if (program === "poetry" && words[1] === "add") {
+    return collectPackages(words.slice(2), segment, "pypi");
+  }
+  if (program === "pipenv" && words[1] === "install") {
+    return collectPackages(words.slice(2), segment, "pypi");
+  }
 
-  if (program === "npm" && (words[1] === "install" || words[1] === "i")) {
-    return collectPackages(words.slice(2), segment, "npm");
+  if (program === "npm") {
+    const npmWords = words[1] === "i" ? words.slice(2) : afterInstall(words, 1);
+    if (npmWords) return collectPackages(npmWords, segment, "npm");
+  }
+  if (program === "bun") {
+    const bunWords = words[1] === "add" ? words.slice(2) : afterInstall(words, 1);
+    if (bunWords) return collectPackages(bunWords, segment, "npm");
   }
   if ((program === "pnpm" || program === "yarn") && words[1] === "add") {
     return collectPackages(words.slice(2), segment, "npm");
@@ -168,6 +179,6 @@ export function findInstalls(input: unknown): InstallRequest[] {
 
 export function hasCurlPipeSh(input: unknown): boolean {
   return extractCommandStrings(input).some((command) =>
-    /\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba)?sh\b/.test(command)
+    /\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(command)
   );
 }

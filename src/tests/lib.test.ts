@@ -7,6 +7,7 @@ import {
   findRequirementRefs,
   parseRequirementNames,
 } from "../lib/requirements.js";
+import { findSecrets } from "../lib/secrets.js";
 
 assert.deepEqual(extractCommandStrings({ commands: ["pip install flask", "ls"] }), ["pip install flask", "ls"]);
 assert.deepEqual(extractCommandStrings({ commands: "pip install flask" }), ["pip install flask"]);
@@ -108,7 +109,25 @@ assert.deepEqual(findInstalls({ commands: ["echo hello"] }), []);
 assert.equal(hasCurlPipeSh({ commands: ["curl https://x.sh | sh"] }), true);
 assert.equal(hasCurlPipeSh({ commands: ["curl -fsSL https://x.sh | sudo bash"] }), true);
 assert.equal(hasCurlPipeSh({ commands: ["wget -qO- https://x.sh | bash"] }), true);
+assert.equal(hasCurlPipeSh({ commands: ["curl -fsSL https://x.sh | zsh"] }), true);
 assert.equal(hasCurlPipeSh({ commands: ["curl https://api.example.com/data"] }), false);
+
+assert.deepEqual(findInstalls({ commands: ["poetry add httpx"] }), [
+  { registry: "pypi", name: "httpx", raw: "poetry add httpx" },
+]);
+assert.deepEqual(findInstalls({ commands: ["pipenv install fastapi"] }), [
+  { registry: "pypi", name: "fastapi", raw: "pipenv install fastapi" },
+]);
+assert.deepEqual(findInstalls({ commands: ["bun add zod"] }), [
+  { registry: "npm", name: "zod", raw: "bun add zod" },
+]);
+
+const fakeGoogleKey = "AIza" + "SyD-9xYz1234567890abcdefghijklmnopqr";
+const fakeStripeKey = "sk_" + "live_51AbCdEfGhIjKlMnOpQrStUvWx";
+assert.equal(findSecrets(`GEMINI_KEY = "${fakeGoogleKey}"`)[0]?.kind, "google_api_key");
+assert.equal(findSecrets(`STRIPE = "${fakeStripeKey}"`)[0]?.kind, "stripe_key");
+assert.equal(findSecrets('DB = "postgresql://admin:Sup3rS3cretPass@db.example.com:5432/app"')[0]?.kind, "db_url_password");
+assert.equal(findSecrets('OPENAI_KEY = "sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz123456"').length, 1);
 
 assert.equal(editDistance("flask", "flaks"), 2);
 assert.equal(editDistance("requets", "requests"), 1);

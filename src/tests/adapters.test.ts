@@ -97,7 +97,7 @@ try {
   const claudeHook = join(process.cwd(), "claude-plugin/dist/hook.js");
   const codexHook = join(process.cwd(), "codex-plugin/dist/hook.js");
 
-  // 1. MCP server: initialize, tools/list, tools/call(log_decision)
+  // 1. MCP server: initialize, tools/list, tools/call(log_decision, check_package)
   {
     const replies = await callMcp(
       agyMcp,
@@ -119,14 +119,28 @@ try {
             },
           },
         },
+        {
+          jsonrpc: "2.0",
+          id: 4,
+          method: "tools/call",
+          params: {
+            name: "check_package",
+            arguments: { registry: "pypi", name: "flask-remember-secure-pro" },
+          },
+        },
       ],
       env
     );
-    assert.equal(replies.length, 3);
+    assert.equal(replies.length, 4);
     const toolsList = replies[1].result as { tools: Array<{ name: string }> };
-    assert.equal(toolsList.tools[0].name, "log_decision");
+    assert.deepEqual(
+      toolsList.tools.map((t) => t.name),
+      ["log_decision", "check_package"]
+    );
     const callRes = replies[2].result as { content: Array<{ text: string }> };
     assert.match(callRes.content[0].text, /"recorded":true/);
+    const checkRes = replies[3].result as { content: Array<{ text: string }> };
+    assert.match(checkRes.content[0].text, /"status":"missing"/);
   }
 
   // 2. Antigravity hook: allows logged package, blocks fake package, blocks secret, logs PostToolUse error

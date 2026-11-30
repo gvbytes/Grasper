@@ -9,7 +9,9 @@ import { loadGuardState, saveGuardState } from "./guard-state-store.js";
 
 enableAppMode();
 
-export const HOOK_BUDGET_MS = 2200;
+const parsedTimeout = Number(process.env.GRASPER_TIMEOUT_MS);
+export const HOOK_BUDGET_MS =
+  Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 2200;
 
 export async function readStdinJson<T = Record<string, unknown>>(): Promise<T | null> {
   const chunks: Buffer[] = [];

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataDir } from "../../lib/store.js";
 import { newGuardState, type Decision, type GuardState } from "../../plugin/guard.js";
@@ -31,7 +31,9 @@ async function readPersistedState(): Promise<PersistedState> {
 async function writePersistedState(persisted: PersistedState): Promise<void> {
   try {
     await mkdir(dataDir, { recursive: true });
-    await writeFile(STATE_FILE, JSON.stringify(persisted, null, 2), "utf8");
+    const tmpPath = `${STATE_FILE}.${process.pid}.${Date.now()}.tmp`;
+    await writeFile(tmpPath, JSON.stringify(persisted, null, 2), "utf8");
+    await rename(tmpPath, STATE_FILE);
   } catch (error) {
     console.error("[grasper] failed to persist guard state:", error);
   }

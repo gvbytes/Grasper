@@ -3,6 +3,8 @@ import { readFile, readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { checkPackage } from "./lib/registry.js";
+import { extractPackagesFromWrite } from "./lib/requirements.js";
+import { findSecrets } from "./lib/secrets.js";
 import { appendEvent, demoAppDir, readJson, writeJson } from "./lib/store.js";
 import type { Finding } from "./lib/findings.js";
 
@@ -71,28 +73,45 @@ async function runBandit(): Promise<Finding[]> {
 
 async function checkRequirements(): Promise<Finding[]> {
   const findings: Finding[] = [];
-  let text: string;
+
   try {
-    text = await readFile(join(demoAppDir, "requirements.txt"), "utf8");
-  } catch {
-    return findings;
-  }
-  for (const line of text.split("\n")) {
-    const name = line.split(/[=<>!~;\s]/)[0].trim();
-    if (!name || name.startsWith("#") || name.startsWith("-")) continue;
-    const check = await checkPackage("pypi", name.toLowerCase().replace(/[-_.]+/g, "-"));
-    if (check.status === "missing") {
-      findings.push({
-        id: `custom-missing-package-${name}`,
-        severity: "high",
-        title: `Package "${name}" in requirements.txt does not exist on PyPI`,
-        file: "requirements.txt",
-        source: "custom",
-        detail: check.suggestion ? `Did you mean "${check.suggestion}"?` : "The agent invented this name.",
-        status: "open",
-      });
+    const text = await readFile(join(demoAppDir, "requirements.txt"), "utf8");
+    for (const pkg of extractPackagesFromWrite("requirements", text)) {
+      const check = await checkPackage("pypi", pkg.name);
+      if (check.status === "missing") {
+        findings.push({
+          id: `custom-missing-package-pypi-${pkg.name}`,
+          severity: "high",
+          title: `Package "${pkg.name}" in requirements.txt does not exist on PyPI`,
+          file: "requirements.txt",
+          source: "custom",
+          detail: check.suggestion ? `Did you mean "${check.suggestion}"?` : "The agent invented this name.",
+          status: "open",
+        });
+      }
     }
+  } catch {
   }
+
+  try {
+    const pkgJson = await readFile(join(demoAppDir, "package.json"), "utf8");
+    for (const pkg of extractPackagesFromWrite("package-json", pkgJson)) {
+      const check = await checkPackage("npm", pkg.name);
+      if (check.status === "missing") {
+        findings.push({
+          id: `custom-missing-package-npm-${pkg.name}`,
+          severity: "high",
+          title: `Package "${pkg.name}" in package.json does not exist on npm`,
+          file: "package.json",
+          source: "custom",
+          detail: check.suggestion ? `Did you mean "${check.suggestion}"?` : "The agent invented this name.",
+          status: "open",
+        });
+      }
+    }
+  } catch {
+  }
+
   return findings;
 }
 
@@ -109,30 +128,45 @@ async function checkGitignore(): Promise<Finding[]> {
     title: ".env is not excluded by .gitignore. Secrets could be committed.",
     file: ".gitignore",
     source: "custom",
-    detail: "Add a line with .env to demo-app/.gitignore.",
+    detail: "Add a line with .env to .gitignore.",
     status: "open",
   }];
+}
+
+const SOURCE_EXTS = new Set([".py", ".js", ".ts", ".jsx", ".tsx", ".mjs", ".cjs"]);
+const IGNORED_DIRS = new Set(["venv", ".venv", "node_modules", ".git", "dist", "__pycache__"]);
+
+function isIgnoredPath(relPath: string): boolean {
+  return relPath.split(/[\\/]/).some((part) => IGNORED_DIRS.has(part));
+}
+
+function hasSourceExtension(name: string): boolean {
+  const dot = name.lastIndexOf(".");
+  return dot !== -1 && SOURCE_EXTS.has(name.slice(dot).toLowerCase());
 }
 
 async function checkSecretKey(): Promise<Finding[]> {
   const findings: Finding[] = [];
   const entries = await readdir(demoAppDir, { withFileTypes: true, recursive: true });
   for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith(".py")) continue;
+    if (!entry.isFile() || !hasSourceExtension(entry.name)) continue;
     const path = join(entry.parentPath, entry.name);
-    if (path.includes("venv")) continue;
+    const rel = relative(demoAppDir, path);
+    if (isIgnoredPath(rel)) continue;
     const text = await readFile(path, "utf8");
     const lines = text.split("\n");
     lines.forEach((line, index) => {
-      if (/SECRET_KEY\s*=\s*["'][^"']+["']/.test(line)) {
+      const matches = findSecrets(line);
+      if (matches.length > 0) {
+        const summary = matches.map((m) => `${m.kind} (${m.masked})`).join(", ");
         findings.push({
-          id: `custom-hardcoded-secret-${entry.name}-${index + 1}`,
+          id: `custom-hardcoded-secret-${rel}-${index + 1}`,
           severity: "high",
-          title: "Hard-coded SECRET_KEY in code. It belongs in .env.",
-          file: relative(demoAppDir, path),
+          title: `Hard-coded secret in code (${summary}). It belongs in .env.`,
+          file: rel,
           line: index + 1,
           source: "custom",
-          detail: "Read the secret key from an environment variable.",
+          detail: "Move the secret to a .env file and read it from an environment variable.",
           status: "open",
         });
       }

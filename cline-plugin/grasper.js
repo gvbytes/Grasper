@@ -20097,8 +20097,19 @@ function parseSegment(segment) {
   if (program === "uv" && words[1] === "add") {
     return collectPackages(words.slice(2), segment, "pypi");
   }
-  if (program === "npm" && (words[1] === "install" || words[1] === "i")) {
-    return collectPackages(words.slice(2), segment, "npm");
+  if (program === "poetry" && words[1] === "add") {
+    return collectPackages(words.slice(2), segment, "pypi");
+  }
+  if (program === "pipenv" && words[1] === "install") {
+    return collectPackages(words.slice(2), segment, "pypi");
+  }
+  if (program === "npm") {
+    const npmWords = words[1] === "i" ? words.slice(2) : afterInstall(words, 1);
+    if (npmWords) return collectPackages(npmWords, segment, "npm");
+  }
+  if (program === "bun") {
+    const bunWords = words[1] === "add" ? words.slice(2) : afterInstall(words, 1);
+    if (bunWords) return collectPackages(bunWords, segment, "npm");
   }
   if ((program === "pnpm" || program === "yarn") && words[1] === "add") {
     return collectPackages(words.slice(2), segment, "npm");
@@ -20126,7 +20137,7 @@ function findInstalls(input2) {
 }
 function hasCurlPipeSh(input2) {
   return extractCommandStrings(input2).some(
-    (command) => /\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba)?sh\b/.test(command)
+    (command) => /\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(command)
   );
 }
 
@@ -20261,13 +20272,20 @@ var PLACEHOLDERS = /* @__PURE__ */ new Set([
   "secret"
 ]);
 var KEY_PATTERNS = [
-  { kind: "anthropic_key", regex: /sk-ant-[a-zA-Z0-9_-]{20,}/ },
-  { kind: "openai_key", regex: /sk-[a-zA-Z0-9_-]{20,}/ },
-  { kind: "aws_access_key", regex: /AKIA[0-9A-Z]{16}/ },
-  { kind: "github_token", regex: /gh[pousr]_[a-zA-Z0-9]{20,}/ },
-  { kind: "private_key", regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/ }
+  { kind: "anthropic_key", regex: /sk-ant-[a-zA-Z0-9_-]{20,}/g },
+  { kind: "openai_key", regex: /sk-(?:proj-)?[a-zA-Z0-9_-]{20,}/g },
+  { kind: "google_api_key", regex: /AIza[0-9A-Za-z_-]{35}/g },
+  { kind: "stripe_key", regex: /[sr]k_(?:live|test)_[0-9a-zA-Z]{16,}/g },
+  { kind: "aws_access_key", regex: /AKIA[0-9A-Z]{16}/g },
+  { kind: "github_token", regex: /gh[pousr]_[a-zA-Z0-9]{20,}/g },
+  { kind: "slack_token", regex: /xox[baprs]-[0-9a-zA-Z-]{10,}/g },
+  { kind: "hf_token", regex: /hf_[a-zA-Z0-9]{20,}/g },
+  { kind: "pypi_token", regex: /pypi-[a-zA-Z0-9_-]{20,}/g },
+  { kind: "npm_token", regex: /npm_[a-zA-Z0-9]{20,}/g },
+  { kind: "db_url_password", regex: /(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s"']+:([^@\s"']+)@[a-zA-Z0-9.-]+/g },
+  { kind: "private_key", regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g }
 ];
-var ASSIGNMENT_REGEX = /[a-z0-9_]*(?:api[-_]?key|secret|token|password|passwd)[a-z0-9_]*\s*[:=]\s*["']([^"']{8,})["']/i;
+var ASSIGNMENT_REGEX = /[a-z0-9_]*(?:api[-_]?key|secret|token|password|passwd)[a-z0-9_]*\s*[:=]\s*["']([^"']{8,})["']/gi;
 function maskSecret(value) {
   if (value.length <= 4) return "****";
   return `${value.slice(0, 4)}****`;
@@ -20286,13 +20304,20 @@ function isEnvFile(path) {
 }
 function findSecrets(text) {
   const matches = [];
+  const seenValues = /* @__PURE__ */ new Set();
   for (const { kind, regex } of KEY_PATTERNS) {
-    const match = text.match(regex);
-    if (match) matches.push({ kind, masked: maskSecret(match[0]) });
+    for (const match of text.matchAll(regex)) {
+      const raw = match[1] ?? match[0];
+      if (kind === "db_url_password" && isPlaceholder(raw)) continue;
+      if (seenValues.has(raw)) continue;
+      seenValues.add(raw);
+      matches.push({ kind, masked: maskSecret(raw) });
+    }
   }
-  for (const match of text.matchAll(new RegExp(ASSIGNMENT_REGEX, "gi"))) {
+  for (const match of text.matchAll(ASSIGNMENT_REGEX)) {
     const value = match[1];
-    if (isPlaceholder(value)) continue;
+    if (isPlaceholder(value) || seenValues.has(value)) continue;
+    seenValues.add(value);
     const name = match[0].split(/[:=]/)[0].trim();
     matches.push({ kind: "assignment", masked: `${name} = "${maskSecret(value)}"` });
   }
