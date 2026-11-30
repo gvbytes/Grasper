@@ -403,7 +403,18 @@ try {
     assert.equal(secondAllow.code, 0);
   }
 
-  // 5. Verify events.jsonl recorded decision, blocks, and tool_error without leaking raw secret
+  // 5. Verify subagent definitions exist for Antigravity, Claude Code, and Codex
+  {
+    const agyAgent = await readFile(join(process.cwd(), "antigravity-plugin/agents/grasper.md"), "utf8");
+    assert.match(agyAgent, /^---\n[\s\S]*name:\s*grasper[\s\S]*subagent:\s*true[\s\S]*---/);
+    const claudeAgent = await readFile(join(process.cwd(), "claude-plugin/agents/grasper.md"), "utf8");
+    assert.match(claudeAgent, /^---\n[\s\S]*name:\s*grasper[\s\S]*mcp__grasper__scan_project[\s\S]*---/);
+    const codexAgent = await readFile(join(process.cwd(), "codex-plugin/agents/grasper.toml"), "utf8");
+    assert.match(codexAgent, /name\s*=\s*"grasper"/);
+    assert.match(codexAgent, /developer_instructions\s*=/);
+  }
+
+  // 6. Verify events.jsonl recorded decision, blocks, and tool_error without leaking raw secret
   const eventsText = await readFile(join(dataDir, "events.jsonl"), "utf8");
   assert.ok(!eventsText.includes("sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz123456"), "raw secret leaked");
   assert.match(eventsText, /"kind":"decision"/);

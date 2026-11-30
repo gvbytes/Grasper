@@ -40,9 +40,9 @@ Tested on macOS. The Linux steps use the same tools and commands.
 | Part | Files | What it does |
 |---|---|---|
 | Cline plugin (installable) | `cline-plugin/` (built from `src/adapters/cline/plugin.ts`) | Guards every tool call: fake packages, secrets in code, `curl \| sh`. Adds the `log_decision` tool |
-| Antigravity plugin | `antigravity-plugin/` (built from `src/adapters/antigravity/`) | `PreToolUse` / `PostToolUse` hooks, rules, skill, and stdio MCP server for `log_decision` |
-| Claude Code plugin | `claude-plugin/` (built from `src/adapters/claude/`) | `PreToolUse` / `PostToolUse` hooks (exit code 2 on block), skill, and stdio MCP server for `log_decision` |
-| Codex plugin | `codex-plugin/` (built from `src/adapters/codex/`) | `PreToolUse` / `PostToolUse` hooks (including `apply_patch`), skill, and stdio MCP server for `log_decision` |
+| Antigravity plugin | `antigravity-plugin/` (built from `src/adapters/antigravity/`) | `PreToolUse` / `PostToolUse` hooks, `grasper` agent/subagent, rules, skill, and MCP server |
+| Claude Code plugin | `claude-plugin/` (built from `src/adapters/claude/`) | `PreToolUse` / `PostToolUse` hooks, `grasper` subagent, skill, and MCP server |
+| Codex plugin | `codex-plugin/` (built from `src/adapters/codex/`) | `PreToolUse` / `PostToolUse` hooks (`apply_patch` + shell), `grasper` subagent (`.toml`), skill, and MCP server |
 | Shared hook & MCP core | `src/adapters/shared/` | Persists `GuardState` across hook subprocesses and runs the `log_decision` MCP server |
 | Guard logic (agent-agnostic core) | `src/plugin/guard.ts`, `src/lib/` | Install parser, registry checks (PyPI / npm), secret patterns, requirements files |
 | Builder runner (script mode) | `src/run-builder.ts`, `src/adapters/cline/builder-plugin.ts` | Starts a Cline agent through the SDK with Grasper attached |
@@ -195,7 +195,18 @@ claude --plugin-dir "$PWD/claude-plugin"
 
 ### Codex
 
-Load `codex-plugin/` as a Codex plugin, or copy `codex-plugin/hooks/hooks.json` and `codex-plugin/.mcp.json` into `~/.codex/` (pointing the paths at `codex-plugin/dist/`).
+Load `codex-plugin/` as a Codex plugin, or copy its files into `~/.codex/`:
+
+```bash
+mkdir -p ~/.codex/agents
+cp codex-plugin/agents/grasper.toml ~/.codex/agents/grasper.toml
+```
+
+Also copy `codex-plugin/hooks/hooks.json` and `codex-plugin/.mcp.json` into `~/.codex/` (pointing paths at `codex-plugin/dist/`) if not loading as a bundle.
+
+### Using Grasper as a subagent
+
+All three plugins ship a dedicated **`grasper` subagent** (`antigravity-plugin/agents/grasper.md`, `claude-plugin/agents/grasper.md`, `codex-plugin/agents/grasper.toml`). Delegate to it whenever you want an isolated security audit, risk-first lessons, explain-back grading, or a launch-readiness check without cluttering your main build thread.
 
 ### Cline CLI
 

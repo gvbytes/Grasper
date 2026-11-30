@@ -14,4 +14,8 @@ Load the plugin directly with the Claude Code CLI:
 claude --plugin-dir /path/to/Grasper/claude-plugin
 ```
 
+## Use as a subagent
+
+`agents/grasper.md` registers the `grasper` subagent in Claude Code. Delegate security scans, risk-first lessons, explain-back grading, or launch-readiness checks to `@grasper` (or ask Claude to use the Grasper agent).
+
 Events and decisions are written to `~/.grasper/data/events.jsonl` (or `$GRASPER_DATA_DIR`). Start the Grasper panel with `npm run panel` from the repo root to view everything live at `http://127.0.0.1:4000`.

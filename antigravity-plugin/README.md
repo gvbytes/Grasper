@@ -21,4 +21,8 @@ mkdir -p .agents
 cp -R antigravity-plugin/* .agents/
 ```
 
+## Use as an agent or subagent
+
+`agents/grasper.md` registers `grasper` as both a subagent and a standalone agent. You can delegate security audits, lesson writing, explain-back grading, and readiness checks to `grasper` from your main agent, or run `grasper` directly.
+
 Events and decisions are written to `~/.grasper/data/events.jsonl` (or `$GRASPER_DATA_DIR`), which you can view live in the Grasper panel (`npm run panel`).
