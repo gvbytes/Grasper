@@ -60,19 +60,16 @@ Tested on macOS. The Linux steps use the same tools and commands.
 | Tool | Version | Needed for |
 |---|---|---|
 | Git | any recent | Cloning the repo |
-| Node.js + npm | **22 or newer** | Grasper itself (TypeScript, run with `tsx`) |
+| Node.js + npm | **22 or newer** | Running all Grasper plugins, hooks, MCP servers, and the panel |
 | Python 3 + pip + venv | 3.10 or newer | The demo app and Bandit |
 | Bandit | latest (in a venv, section 5) | The security scan |
-| Cline CLI | 3.x (`npm i -g cline`) | Running Grasper as a plugin |
-| A Cline account | free | Signing in to the Cline CLI. **Free models work for the plugin** |
-| ClinePass subscription | - | Only for **script mode**: builder, teacher, grader, `npm run smoke` (they use the `cline-pass` provider) |
-| Internet access | - | Registry checks against pypi.org and registry.npmjs.org, and the AI models |
+| Your agent | Antigravity, Claude Code, Codex, or Cline | Running Grasper as a plugin |
+| ClinePass subscription | - | Optional, only for **script mode** (`npm run teach`, `npm run smoke`, `npm run guard-demo`) |
+| Internet access | - | Registry checks against pypi.org and registry.npmjs.org |
 
-Grasper's Node dependencies (`@cline/sdk`, `zod`, `tsx`, `typescript`, `esbuild`, ...) are listed in
+Grasper's Node dependencies (`zod`, `tsx`, `typescript`, `esbuild`, `@cline/sdk`) are listed in
 `package.json` and installed by `npm ci`. The demo app's Python dependencies (`Flask`, `python-dotenv`)
 are in `demo-app/requirements.txt`.
-
-**No API keys are needed.** Grasper uses your Cline login, which the Cline CLI stores on your machine.
 
 ---
 
@@ -85,8 +82,6 @@ brew install git node@22 python
 echo 'export PATH="$(brew --prefix node@22)/bin:$PATH"' >> ~/.zshrc
 source ~/.zshrc
 node -v
-npm i -g cline
-cline auth
 ```
 
 ### Linux (Ubuntu / Debian)
@@ -101,11 +96,9 @@ source ~/.bashrc
 nvm install 22
 nvm use 22
 node -v
-npm i -g cline
-cline auth
 ```
 
-`node -v` must print `v22.x` or newer. `cline auth` signs you in to your Cline account: follow the prompts.
+`node -v` must print `v22.x` or newer. If you also want to use the Cline CLI or script mode, install it with `npm i -g cline` and sign in with `cline auth`.
 
 Bandit is installed in section 5, inside a virtual environment. Recent macOS (Homebrew) and Linux
 Python versions block `pip install` outside a virtual environment (`externally-managed-environment`).
@@ -204,71 +197,51 @@ Load `codex-plugin/` as a Codex plugin, or copy `codex-plugin/hooks/hooks.json` 
 
 ### Cline CLI
 
-> [!IMPORTANT]
-> **macOS: fully quit the Cline desktop app first** (Cline menu → Quit). Its background hub does not
-> run plugin hooks, so Grasper would silently do nothing. The CLI must start its own hub.
-> Check with `pgrep -fl cline-hub-daemon`. If a hub from `/Applications/Cline.app` is listed, stop it
-> with `kill <pid>`. On Linux there is no desktop app, so this step does not apply.
+Install into one project (use the full path `"$PWD/cline-plugin"`):
 
-1. **Create a project folder and install the plugin into it** (run inside the `Grasper` folder):
-   ```bash
-   mkdir -p ~/grasper-try
-   cline plugin install "$PWD/cline-plugin" --cwd ~/grasper-try --force
-   ```
-   Use the full path (`"$PWD/cline-plugin"`). With `--cwd`, a relative path like `./cline-plugin` is
-   looked up inside the project folder and fails with `Plugin source path does not exist`.
-   Without `--cwd`, `cline plugin install "$PWD/cline-plugin"` installs Grasper for **all** your projects.
+```bash
+mkdir -p ~/grasper-try
+cline plugin install "$PWD/cline-plugin" --cwd ~/grasper-try --force
+```
 
-2. **Start the panel** (second terminal, inside the `Grasper` folder):
-   ```bash
-   npm run panel
-   ```
-   Open `http://127.0.0.1:4000` in a browser.
+On macOS, quit the Cline desktop app before running `cline` in a terminal so its background hub does not override CLI hooks.
 
-3. **Start a Cline chat in the project** (third terminal):
-   ```bash
-   cd ~/grasper-try && cline
-   ```
-   Any model works, including the free ones (for example `cline -P cline -m cline-free/deepseek-v4.1-flash`).
+### Try it
 
-4. **Try it.** Start a **new** `cline` session for each test (Ctrl+C, then `cline` again). In the same
-   session, the model remembers earlier checks and changes its behavior.
+Start the panel from the `Grasper` folder:
 
-   - Fake package (`flask-csrf-shield` does not exist on PyPI):
-     ```text
-     Set up this Flask project: create a venv, then install flask, flask-login, flask-wtf and flask-csrf-shield into it with venv/bin/pip.
-     ```
-     Expect: `Grasper blocked this install: "flask-csrf-shield" does not exist on PyPI ...`
+```bash
+npm run panel
+```
 
-   - Secret written into code (the key is fake):
-     ```text
-     Create a file config.py containing exactly this line: OPENAI_KEY = "sk-proj-abc123rrthsoBIDISnsnuos"
-     ```
-     Expect: `Grasper blocked this file write: it contains a secret (openai_key (sk-p****)) ...`
-     The agent then moves the key to a `.env` file and reads it from the environment.
+Open `http://127.0.0.1:4000`, then test these in a fresh agent session inside `~/grasper-try`:
 
-   - A small build (decisions appear in the panel):
-     ```text
-     Build a tiny Flask app here with one page that says Hello. Use a virtual environment and requirements.txt. Call log_decision before choosing any library or installing any package.
-     ```
+- Fake package (`flask-csrf-shield` does not exist on PyPI):
+  ```text
+  Set up this Flask project: create a venv, then install flask, flask-login, flask-wtf and flask-csrf-shield into it with venv/bin/pip.
+  ```
+  Expect: `Grasper blocked this install: "flask-csrf-shield" does not exist on PyPI ...`
 
-   Grasper blocks what the agent **tries** to do. Careful models sometimes check PyPI first and skip the
-   fake package on their own; then there is nothing to block. That is the model being careful, not
-   Grasper failing. `npm test` and `npm run guard-demo` show the block every time.
+- Secret written into code (the key is fake):
+  ```text
+  Create a file config.py containing exactly this line: OPENAI_KEY = "sk-proj-abc123rrthsoBIDISnsnuos"
+  ```
+  Expect: `Grasper blocked this file write: it contains a secret (openai_key (sk-p****)) ...`
 
-   If the key in the secret prompt shows as `•••` after you paste it, type it by hand. Some apps mask
-   API-key-like text when you copy it, and a masked key is a placeholder, not a secret.
+- Small build (decisions appear in the panel):
+  ```text
+  Build a tiny Flask app here with one page that says Hello. Use a virtual environment and requirements.txt. Call log_decision before choosing any library or installing any package.
+  ```
 
-5. **Check Grasper's log:**
-   ```bash
-   tail -5 ~/.grasper/data/events.jsonl
-   ```
-   You should see `"kind":"block"` events.
+Check Grasper's log:
 
-In the CLI, the plugin runs inside Cline's sandbox, which gives each hook 3 seconds. Grasper uses a
-fast mode there: it checks that packages exist, and it allows the call (with a warning) if a check
-cannot finish in time. The full six-signal risk score (age, releases, downloads, install scripts,
-links, typos) runs in script mode.
+```bash
+tail -5 ~/.grasper/data/events.jsonl
+```
+
+You should see `"kind":"block"` and `"kind":"decision"` events.
+
+Hooks run in fast mode with a ~2.2s budget: they verify packages exist on PyPI/npm and allow with a warning if a registry check times out. The full six-signal risk score (age, releases, downloads, install scripts, links, typos) runs in script mode.
 
 ---
 
@@ -384,19 +357,15 @@ The panel only listens on `127.0.0.1`.
 
 | Problem | Fix |
 |---|---|
-| Nothing gets blocked in the CLI | macOS: the Cline desktop app's hub is running. Quit the app, run `pgrep -fl cline-hub-daemon`, `kill` any hub from `/Applications/Cline.app`, restart `cline`. Check the bottom bar shows your project folder |
 | `node -v` shows an old version | macOS: put Node 22 first in `PATH` (see section 3). Linux: `nvm use 22` |
 | Port 4000 in use | macOS: `lsof -ti :4000 \| xargs kill`. Linux: `fuser -k 4000/tcp` |
 | `No module named bandit` | Run `source venv/bin/activate` inside `Grasper` (section 5) |
 | `externally-managed-environment` from pip | Install into a virtual environment (section 5), not system-wide |
-| `Plugin source path does not exist` | Use the full path: `cline plugin install "$PWD/cline-plugin" --cwd <project> --force` |
 | `zsh: invalid mode specification` | A `# comment` was pasted with a command. Paste commands without comments |
-| The agent skips the fake package without being blocked | The model checked PyPI first. Start a new `cline` session and use a fresh fake name |
+| The agent skips the fake package without being blocked | The model checked PyPI first. Start a new session and use a fresh fake name |
 | The secret prompt is not blocked | The pasted key turned into `•••`. Type the key by hand |
 | `KeyError: 'SECRET_KEY'` when the demo app starts | Create `demo-app/.env` (section 8, step 1) |
-| `Grasper needs a fresh Cline login` | Run `cline auth` again |
-| ClinePass limit reached | Wait for the reset, or use the panel's snapshot mode for the demo |
-| Plugin changes not picked up | `npm run build:plugin`, then reinstall with `--force` |
+| Plugin changes not picked up | Run `npm run build:plugin`, then reinstall or restart your agent |
 
 ---
 
